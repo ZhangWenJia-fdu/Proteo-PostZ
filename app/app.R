@@ -1,4 +1,4 @@
-# ProteoPostZ Formal V2.1.0
+# ProteoPostZ Formal V2.2.0
 # Developed by Wenjia Zhang
 
 options(shiny.maxRequestSize = 1024^3)
@@ -10,7 +10,7 @@ library(dplyr)
 source(file.path("R", "analysis_core.R"), encoding = "UTF-8")
 source(file.path("R", "reproducibility.R"), encoding = "UTF-8")
 
-app_version <- "Formal V2.1.0"
+app_version <- "V2.2.0"
 app_root <- normalizePath(getwd(), winslash = "/", mustWork = TRUE)
 package_root <- normalizePath(file.path(app_root, ".."), winslash = "/", mustWork = FALSE)
 annotation_dir <- file.path(app_root, "annotations")
@@ -93,12 +93,54 @@ body, .form-control, .selectize-input, .btn, table { font-family: 'Microsoft YaH
 .quant-page-viewport .analysis-card > .card-body > .bslib-grid { height: 100%; min-height: 0; overflow: hidden; }
 .quant-page-viewport .analysis-card .analysis-controls, .quant-page-viewport .analysis-card .analysis-results { min-height: 0; height: 100%; overflow-y: auto; overflow-x: hidden; padding-right: 8px; }
 .quant-page-viewport .analysis-card .preview-wrap { min-height: 180px; }
+.analysis-card .explorer-preview-wrap { max-height: min(78vh, 860px); overflow: auto; align-items: flex-start; }
+.analysis-card .explorer-preview-wrap img { max-height: none; width: 100%; height: auto; }
 .input-main-stack { height: calc(100vh - 150px); min-height: 620px; min-width: 380px; display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
 .input-half-card { flex: 1 1 0; min-height: 0; }
 .input-half-card > .card-body { overflow: auto; }
+.input-overview-tables { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.input-overview-tables > div { min-width: 0; }
+.input-counts-table { min-width: 0; display: flow-root; }
+.input-counts-table .dataTables_wrapper { clear: both; }
+.input-counts-table .dataTables_wrapper > table,
+.input-counts-table .dataTables_wrapper > .dataTables_scroll { clear: both; }
+.input-overview-metrics { min-width: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px 14px; align-items: start; margin: 4px 0 16px; }
+.input-overview-metric { min-width: 0; padding: 4px 8px; color: #263942; font-size: 16px; font-weight: 650; line-height: 1.25; white-space: normal; overflow-wrap: normal; }
+.input-overview-metric .shiny-text-output { display: block; }
 .control-actions { margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
-.preview-wrap { min-height: 280px; display: flex; align-items: center; justify-content: center; background: #fafafa; border: 1px solid #eee; border-radius: 6px; padding: 8px; }
-.preview-wrap img { max-width: 100%; height: auto; }
+.preview-wrap { min-height: 180px; max-height: min(62vh, 560px); overflow: hidden; display: flex; align-items: center; justify-content: center; background: #fafafa; border: 1px solid #eee; border-radius: 6px; padding: 8px; }
+.preview-wrap img { max-width: 100%; max-height: min(58vh, 520px); width: auto; height: auto; object-fit: contain; }
+.preview-wrap.preview-empty { align-items: center; justify-content: center; text-align: center; }
+.analysis-card > .card-body > .bslib-grid, .analysis-card .analysis-controls, .analysis-card .analysis-results { min-width: 0; }
+.analysis-controls .form-group, .analysis-controls .form-control, .analysis-controls .selectize-control { min-width: 0; width: 100%; max-width: 100%; }
+.analysis-controls label { display: block; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+.analysis-controls .radio label, .analysis-controls .checkbox label { display: flex; align-items: flex-start; gap: 0.35rem; white-space: nowrap; overflow-wrap: normal; }
+.analysis-controls .radio input, .analysis-controls .checkbox input { flex: 0 0 auto; margin-top: 0.2rem; }
+.analysis-controls, .analysis-results, .da2-controls, .da2-results { min-width: 0; }
+.analysis-card .analysis-controls { overflow-y: auto; overflow-x: hidden; padding-right: 8px; }
+.analysis-card .analysis-results { overflow-x: hidden; }
+.da2-controls { overflow-y: auto; overflow-x: hidden; }
+.da2-results { overflow: hidden; }
+.da2-results .tab-content, .da2-results .da2-preview-panel, .da2-results .shiny-plot-output { min-width: 0; max-width: 100%; }
+.table-pane { min-width: 0; max-width: 100%; overflow-x: auto; }
+.table-pane .dataTables_wrapper, .table-pane .dataTables_scroll { min-width: 0; max-width: 100%; }
+.table-pane .dataTables_scroll { overflow-x: auto; }
+.table-pane table { max-width: 100%; }
+.explorer-control-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 16px; min-width: 0; }
+.explorer-control-column, .explorer-control-section { min-width: 0; }
+.explorer-control-section { padding-bottom: 8px; }
+.explorer-control-section + .explorer-control-section { border-top: 1px solid #d2d6da; padding-top: 10px; }
+.section-label { font-size: 14px; font-weight: 700; color: #263942; margin: 4px 0 8px; }
+.da2-summary-grid { display: grid; grid-template-columns: minmax(9rem, max-content) minmax(0, 1fr); gap: 4px 12px; margin: 6px 0 10px; }
+.da2-summary-grid > div { min-width: 0; }
+.da2-summary-grid .summary-value { overflow-wrap: anywhere; }
+.inline-status { color: #666; font-size: 12px; line-height: 1.35; margin: 6px 0; }
+.output-summary { margin-top: 12px; padding: 10px 12px; background: #f8f9fa; border: 1px solid #d2d6da; border-radius: 6px; color: #40515c; min-width: 0; }
+.output-summary-title { color: #263942; font-size: 14px; font-weight: 700; margin-bottom: 7px; }
+.output-summary-row { display: grid; grid-template-columns: minmax(8rem, max-content) minmax(0, 1fr); gap: 4px 12px; margin: 3px 0; font-size: 12px; line-height: 1.35; }
+.output-summary-label { color: #40515c; font-weight: 650; }
+.output-summary-value { min-width: 0; overflow-wrap: anywhere; white-space: normal; }
+.output-summary pre { margin: 0; padding: 0; background: transparent; border: 0; color: inherit; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; }
 .qc-section-title { font-size: 18px; font-weight: 700; margin-top: 8px; margin-bottom: 10px; }
 .preview-nav { margin-top: 8px; display: flex; align-items: center; justify-content: center; gap: 10px; }
 @media (max-width: 980px) {
@@ -106,6 +148,10 @@ body, .form-control, .selectize-input, .btn, table { font-family: 'Microsoft YaH
   .input-control-span-2 { grid-column: 1; }
   .input-main-stack { min-width: 320px; }
   .quant-page-viewport { height: calc(100vh - 170px); min-height: 0; }
+}
+@media (max-width: 1100px) {
+  .explorer-control-grid { grid-template-columns: 1fr; gap: 0; }
+  .analysis-controls .radio label, .analysis-controls .checkbox label { white-space: normal; }
 }
 @media (max-width: 1250px), (max-height: 760px) {
   .input-control-grid { grid-template-columns: 1fr; }
@@ -162,14 +208,19 @@ ui <- page_navbar(
       div(class = "input-main-stack",
         card(class = "input-half-card", full_screen = TRUE,
           card_header(uiOutput("input_overview_title")),
-          layout_columns(col_widths = c(4, 4, 4), h3(textOutput("n_proteins")), h3(textOutput("n_samples")), h3(textOutput("n_groups"))),
-          DTOutput("input_summary"),
-          DTOutput("counts_table")),
+          div(class = "input-overview-metrics",
+            div(class = "input-overview-metric", textOutput("n_proteins")),
+            div(class = "input-overview-metric", textOutput("n_samples")),
+            div(class = "input-overview-metric", textOutput("n_groups"))),
+          div(class = "input-overview-tables",
+            div(class = "input-summary-table", DTOutput("input_summary")),
+            div(class = "input-counts-table", DTOutput("counts_table")))),
         card(class = "input-half-card", full_screen = TRUE,
           card_header("Sample groups"),
-          div(class = "small-note", "Enter group suffixes only, for example 1, 2, A, or B. Internal group names become Group1, Group2, GroupA, or GroupB. Edit sample names to control names shown in downstream plots."),
+          div(class = "small-note", "Enter group suffixes only, for example 1, 2, A, or B. Internal group names become Group1, Group2, GroupA, or GroupB. Edit sample names to control names shown in downstream plots. Subject is optional metadata for future subject-aware workflows and is never inferred from sample names."),
           div(class = "control-actions", actionButton("auto_short_names", "Auto-generate short sample names", class = "btn-outline-primary btn-sm")),
           div(class = "sample-warning", textOutput("sample_name_warning")),
+          div(class = "sample-warning", textOutput("subject_warning")),
           uiOutput("group_inputs")
         )
       )
@@ -211,6 +262,28 @@ ui <- page_navbar(
       nav_panel("Page 3",
         quant_page(
       analysis_card("volcano", "Volcano plot", tagList(uiOutput("volcano_groups"), selectInput("volcano_fc_method", "log2FC calculation", choices = c("Mean difference after log2(x+1)" = "log2_then_diff", "log2 of raw mean ratio" = "ratio_then_log2"), selected = "log2_then_diff"), selectInput("volcano_test_method", "Statistical test", choices = c("limma" = "limma", "t test" = "ttest"), selected = "limma"), selectInput("volcano_sig_metric", "P-value threshold type", choices = c("BH-adjusted p value" = "adj_p", "P value" = "raw_p"), selected = "adj_p"), numericInput("log2fc", "log2FC cutoff", 1, min = 0), numericInput("adj_p_cutoff", "BH-adjusted p value cutoff", 0.05, min = 0, max = 1), numericInput("raw_p_cutoff", "P value cutoff", 0.05, min = 0, max = 1), size_inputs("volcano"), export_input("volcano"), actionButton("run_volcano", "Generate volcano", class = "btn-primary"))),
+      da2_card(tagList(
+        div(class = "small-note", "New-model DA uses the selected groups together in one validated group-mean model. Positive effects are comparison - reference. The legacy Volcano card above remains available for V2.1-compatible limma/Welch output."),
+        div(class = "section-label", "Run differential analysis"),
+        selectInput("da2_engine", "DA 2.0 statistical engine", choices = c("limma" = "limma", "proDA" = "proDA"), selected = "limma"),
+        uiOutput("da2_engine_status"), uiOutput("da2_group_controls"), uiOutput("da2_subject_control"), uiOutput("da2_scale_control"), uiOutput("da2_proda_controls"),
+        numericInput("da2_min_valid_fraction", "Minimum observed fraction per protein (default: all non-missing proteins)", 0, min = 0, max = 1, step = 0.05),
+        selectInput("da2_contrast_mode", "Contrast generation", choices = c("Reference vs others" = "reference_vs_others", "Selected directed pairwise" = "selected_pairwise", "All pairwise (one deterministic direction)" = "all_pairwise", "Custom weighted group contrast (advanced)" = "custom_weighted"), selected = "reference_vs_others"),
+        uiOutput("da2_pair_controls"), checkboxInput("da2_advanced_open", "Open advanced contrast controls", FALSE), uiOutput("da2_custom_weights"),
+        checkboxInput("da2_request_overall", "Request overall group test when K >= 3", TRUE),
+        div(class = "small-note", "Overall test: whether any selected-group effect exists overall. It has no direction, logFC, Up, or Down label and does not gate pairwise contrasts."),
+        selectInput("da2_sig_metric", "Volcano significance display", choices = c("BH-adjusted q (within contrast)" = "adj_p", "Raw P (unadjusted display)" = "raw_p"), selected = "adj_p"),
+        numericInput("da2_effect_cutoff", "Model effect cutoff", 1, min = 0), numericInput("da2_q_cutoff", "BH q cutoff", 0.05, min = 0, max = 1), numericInput("da2_raw_p_cutoff", "Raw P cutoff", 0.05, min = 0, max = 1),
+        size_inputs("da2"), export_input("da2"), actionButton("run_da2", "Run Differential Analysis 2.0", class = "btn-primary"),
+        tags$hr(), div(class = "qc-section-title", "Run and design summary"), uiOutput("da2_design_summary"), textOutput("da2_contrast_message"), uiOutput("da2_contrast_summary"),
+        tags$hr(), div(class = "qc-section-title", "Multi-contrast summary"),
+        div(class = "small-note", "Multi-contrast summary consumes completed DA 2.0 results. Display selections and clustering do not refit limma/proDA or recalculate BH."),
+        uiOutput("da2_t7_controls"), actionButton("da2_t7_export", "Export multi-contrast tables and PDFs", class = "btn-outline-primary btn-sm")
+      ), navset_tab(
+        nav_panel("Volcano", div(class = "da2-preview-panel", uiOutput("da2_result_selector"), uiOutput("da2_result_note"), plotOutput("da2_volcano_plot", height = "380px"), actionButton("da2_export_selected", "Export selected contrast volcano PDF", class = "btn-outline-primary btn-sm"))),
+        nav_panel("Multi-contrast regulation summary", div(class = "da2-preview-panel", plotOutput("da2_t7_count_plot", height = "360px"), textOutput("da2_t7_note"))),
+        nav_panel("Effect heatmap", div(class = "da2-preview-panel", plotOutput("da2_t7_heatmap", height = "520px")))
+      )),
       analysis_card("exprhm", "Expression heatmap", tagList(numericInput("hm_top", "Top variable proteins", 100, min = 5), heatmap_display_controls("hm"), heatmap_size_inputs("exprhm"), export_input("exprhm"), actionButton("run_exprhm", "Generate heatmap", class = "btn-primary")))
         )
       ),
@@ -230,14 +303,31 @@ ui <- page_navbar(
       )
     )
   ),
+  nav_panel("Protein Explorer",
+    analysis_card("explorer", "Protein Explorer", tagList(
+      div(class = "small-note", "Select quantified AnalysisIDs through exact identifier lookup. Ambiguous matches require an explicit candidate choice; protein-group members identify the quantified group row and are not split into separate proteins."),
+      div(class = "explorer-control-grid",
+        div(class = "explorer-control-column",
+          div(class = "explorer-control-section", div(class = "section-label", "Lookup and protein selection"), uiOutput("explorer_lookup_field_ui"), textAreaInput("explorer_queries", "Protein queries (one per line)", value = "", rows = 4, placeholder = "AnalysisID, gene, accession, protein name, or protein group"), actionButton("explorer_resolve", "Resolve queries", class = "btn-outline-primary btn-sm"), uiOutput("explorer_resolution_status"), uiOutput("explorer_resolution_table_ui"), uiOutput("explorer_candidate_ui"), uiOutput("explorer_selected_controls"), uiOutput("explorer_selected_table_ui")),
+          div(class = "explorer-control-section", div(class = "section-label", "Pairing and missingness"), uiOutput("explorer_pair_table_ui"), uiOutput("explorer_missingness_table_ui"))
+        ),
+        div(class = "explorer-control-column",
+          div(class = "explorer-control-section", div(class = "section-label", "Display and comparison"), selectInput("explorer_plot_mode", "Plot mode", choices = c("Boxplot + individual sample points" = "boxplot_points", "Boxplot" = "boxplot", "Violin" = "violin", "Individual sample points" = "points", "Violin + individual sample points" = "violin_points"), selected = "boxplot_points"), selectInput("explorer_scale", "Display scale", choices = c("log2(x + 1) (default raw-linear display)" = "log2p1", "Raw imported abundance" = "raw", "Already-log2 (explicit declaration)" = "already_log2"), selected = "log2p1"), selectInput("explorer_y_scale", "Panel y-axis", choices = c("Free y per protein (default)" = "free", "Common y across panel" = "common", "Display-only per-protein z-score" = "zscore"), selected = "free"), selectInput("explorer_summary_overlay", "Mean overlay", choices = c("None" = "none", "Mean" = "mean", "Mean +/- SD" = "mean_sd", "Mean +/- SEM" = "mean_sem"), selected = "none"), checkboxInput("explorer_subject_lines", "Show Subject connecting lines when structurally valid", TRUE), numericInput("explorer_point_size", "Individual point size", 1.8, min = 0.2, max = 6, step = 0.1)),
+          div(class = "explorer-control-section", div(class = "section-label", "PDF settings and generate"), size_inputs("explorer"), palette_input("explorer"), checkboxInput("explorer_stats_enabled", "Enable optional exploratory comparison (default off)", FALSE), uiOutput("explorer_stat_controls"), export_input("explorer"), actionButton("run_explorer", "Generate Protein Explorer panel", class = "btn-primary"))
+        )
+      ),
+      div(class = "small-note", "Exploratory P-values use one selected directed two-group comparison across the whole panel. BH is within the selected protein panel, not proteome-wide FDR. Subject lines are visualization only and do not imply that a paired test was run.")
+    ))
+  ),
   nav_panel("Exported files", card(card_header("Current output directory"), textOutput("outdir_text"), DTOutput("file_table"))),
   nav_spacer(),
   nav_item(actionButton("exit_app", "Exit app / 退出程序", class = "btn-danger btn-sm"))
 )
 
 server <- function(input, output, session) {
-  rv <- reactiveValues(data = NULL, groups = NULL, preview = list(), preview_files = list(), preview_index = list(), status = list(), rf_features = NULL, ml_results = list(rf = NULL, l1 = NULL, rfl1 = NULL), load_error = NULL)
-  ids <- c("idbar","venn","upset","phys","cor","rank","cv","pca","umap","tsne","volcano","exprhm","rf","l1","rfl1","feature_umap","feature_hm","sling")
+  rv <- reactiveValues(data = NULL, groups = NULL, preview = list(), preview_files = list(), preview_index = list(), preview_token = list(), status = list(), output_summary = list(), rf_features = NULL, ml_results = list(rf = NULL, l1 = NULL, rfl1 = NULL), load_error = NULL, explorer_resolution = protein_explorer_empty_resolution(), explorer_selected = character(), explorer_observations = NULL, explorer_pair_report = NULL, explorer_snapshot = NULL, explorer_stale = FALSE, da2_result = NULL, da2_snapshot = NULL, da2_stale = FALSE, da2_dataset_token = 0L, da2_selected_contrast = NULL)
+  explorer_index_cache <- reactiveVal(NULL)
+  ids <- c("idbar","venn","upset","phys","cor","rank","cv","pca","umap","tsne","volcano","exprhm","rf","l1","rfl1","feature_umap","feature_hm","sling","explorer")
 
   observeEvent(input$exit_app, {
     showNotification("Exiting app and stopping the Shiny session...", type = "message", duration = 2)
@@ -248,11 +338,19 @@ server <- function(input, output, session) {
   for (id in ids) {
     local({
       .id <- id
+      output[[paste0(.id, "_preview_ui")]] <- renderUI({
+        p <- preview_file_or_null(rv$preview[[.id]])
+        preview_class <- paste("preview-wrap", if (identical(.id, "explorer")) "explorer-preview-wrap" else "")
+        if (is.null(p)) return(empty_preview(rv$status[[.id]] %||% "No plot generated yet.", if (identical(.id, "explorer")) "explorer-preview-wrap" else character()))
+        div(class = preview_class, imageOutput(paste0(.id, "_preview"), height = "auto"))
+      })
       output[[paste0(.id, "_preview")]] <- renderImage({
-        p <- rv$preview[[.id]]
-        if (is.null(p) || !file.exists(p)) return(NULL)
+        p <- preview_file_or_null(rv$preview[[.id]])
+        req(p)
         list(src = p, contentType = "image/png", alt = paste(.id, "preview"), width = "100%", `data-refresh` = rv$preview_token[[.id]] %||% 0)
       }, deleteFile = FALSE)
+      outputOptions(output, paste0(.id, "_preview_ui"), suspendWhenHidden = TRUE)
+      outputOptions(output, paste0(.id, "_preview"), suspendWhenHidden = TRUE)
       output[[paste0(.id, "_preview_controls")]] <- renderUI({
         files <- rv$preview_files[[.id]]
         if (is.null(files) || length(files) <= 1) return(NULL)
@@ -279,7 +377,7 @@ server <- function(input, output, session) {
         rv$preview_index[[.id]] <- idx
         rv$preview[[.id]] <- files[[idx]]
       }, ignoreInit = TRUE)
-      output[[paste0(.id, "_status")]] <- renderText({ rv$status[[.id]] %||% "No plot generated yet." })
+      output[[paste0(.id, "_output_summary")]] <- renderUI({ output_summary_content(rv$output_summary[[.id]]) })
     })
   }
 
@@ -294,17 +392,26 @@ server <- function(input, output, session) {
     local({
       .id <- qc_preview_ids[[i]]
       .index <- i
+      output[[paste0(.id, "_ui")]] <- renderUI({
+        files <- rv$preview_files[["qc"]]
+        p <- if (!is.null(files) && length(files) >= .index) preview_file_or_null(files[[.index]]) else NULL
+        if (is.null(p)) return(empty_preview(rv$status[["qc"]] %||% "No plot generated yet."))
+        div(class = "preview-wrap", imageOutput(.id, height = "auto"))
+      })
       output[[.id]] <- renderImage({
         files <- rv$preview_files[["qc"]]
         if (is.null(files) || length(files) < .index) return(NULL)
         p <- files[[.index]]
-        if (is.null(p) || !file.exists(p)) return(NULL)
+        p <- preview_file_or_null(p)
+        req(p)
         list(src = p, contentType = "image/png", alt = .id,
              width = "100%", `data-refresh` = rv$preview_token[["qc"]] %||% 0)
       }, deleteFile = FALSE)
+      outputOptions(output, paste0(.id, "_ui"), suspendWhenHidden = TRUE)
+      outputOptions(output, .id, suspendWhenHidden = TRUE)
     })
   }
-  output$qc_status <- renderText({ rv$status[["qc"]] %||% "No plot generated yet." })
+  output$qc_output_summary <- renderUI({ output_summary_content(rv$output_summary[["qc"]]) })
 
   is_standard_matrix_data <- function(dat = rv$data) identical(dat$input_family %||% dat$input_source %||% dat$software %||% "", "standard_matrix")
   is_dda_data <- function(dat = rv$data) identical(dat$input_family %||% "", "dda")
@@ -355,7 +462,7 @@ server <- function(input, output, session) {
   }
   clear_loaded_input <- function() {
     old_pngs <- unlist(rv$preview_files, use.names = FALSE)
-    if (length(old_pngs) > 0) unlink(old_pngs[file.exists(old_pngs)], force = TRUE)
+    if (length(old_pngs) > 0) unlink(existing_files(old_pngs), force = TRUE)
     rv$data <- NULL
     rv$groups <- NULL
     rv$rf_features <- NULL
@@ -363,8 +470,22 @@ server <- function(input, output, session) {
     rv$preview <- list()
     rv$preview_files <- list()
     rv$preview_index <- list()
+    rv$preview_token <- list()
     rv$status <- list()
+    rv$output_summary <- list()
     rv$load_error <- NULL
+    rv$explorer_resolution <- protein_explorer_empty_resolution()
+    rv$explorer_selected <- character()
+    rv$explorer_observations <- NULL
+    rv$explorer_pair_report <- NULL
+    rv$explorer_snapshot <- NULL
+    rv$explorer_stale <- FALSE
+    explorer_index_cache(NULL)
+    rv$da2_result <- NULL
+    rv$da2_snapshot <- NULL
+    rv$da2_stale <- FALSE
+    rv$da2_selected_contrast <- NULL
+    rv$da2_dataset_token <- as.integer(rv$da2_dataset_token %||% 0L) + 1L
   }
   observeEvent(input$input_family, {
     clear_loaded_input()
@@ -373,6 +494,7 @@ server <- function(input, output, session) {
   observeEvent(input$dia_format, { if (!is.null(rv$data)) clear_loaded_input() }, ignoreInit = TRUE)
   observeEvent(input$dda_format, { if (!is.null(rv$data)) clear_loaded_input() }, ignoreInit = TRUE)
   observeEvent(input$file_path, { clear_loaded_input() }, ignoreInit = TRUE)
+  observeEvent(input$row_id, { if (!is.null(rv$data)) clear_loaded_input() }, ignoreInit = TRUE)
   observeEvent(input$standard_zero_mode, {
     if (is_standard_matrix_data()) clear_loaded_input()
   }, ignoreInit = TRUE)
@@ -466,6 +588,24 @@ server <- function(input, output, session) {
   observeEvent(input$reset_umap, { updateNumericInput(session, "umap_min_valid", value = 0.5); updateNumericInput(session, "umap_neighbors", value = 10); updateNumericInput(session, "umap_min_dist", value = 0.1); reset_common("umap") })
   observeEvent(input$reset_tsne, { updateNumericInput(session, "tsne_min_valid", value = 0.5); updateTextInput(session, "tsne_perplexity", value = "Auto"); updateNumericInput(session, "tsne_max_iter", value = 1000); reset_common("tsne") })
   observeEvent(input$reset_volcano, { updateSelectInput(session, "volcano_fc_method", selected = "log2_then_diff"); updateSelectInput(session, "volcano_test_method", selected = "limma"); updateSelectInput(session, "volcano_sig_metric", selected = "adj_p"); updateNumericInput(session, "log2fc", value = 1); updateNumericInput(session, "adj_p_cutoff", value = 0.05); updateNumericInput(session, "raw_p_cutoff", value = 0.05); reset_common("volcano", palette = FALSE) })
+  observeEvent(input$reset_da2, {
+    reset_groups <- if (is.null(rv$data)) NULL else levels(group_info()$Group)
+    updateSelectizeInput(session, "da2_groups", selected = reset_groups)
+    if (length(reset_groups)) updateSelectInput(session, "da2_reference", selected = reset_groups[[1L]])
+    updateCheckboxInput(session, "da2_subject_adjust", value = FALSE)
+    updateSelectInput(session, "da2_engine", selected = "limma")
+    updateRadioButtons(session, "da2_scale", selected = "raw_linear")
+    updateCheckboxInput(session, "da2_proda_median_normalization", value = FALSE)
+    updateNumericInput(session, "da2_min_valid_fraction", value = 0)
+    updateSelectInput(session, "da2_contrast_mode", selected = "reference_vs_others")
+    updateCheckboxInput(session, "da2_advanced_open", value = FALSE)
+    updateCheckboxInput(session, "da2_request_overall", value = TRUE)
+    updateSelectInput(session, "da2_sig_metric", selected = "adj_p")
+    updateNumericInput(session, "da2_effect_cutoff", value = 1)
+    updateNumericInput(session, "da2_q_cutoff", value = 0.05)
+    updateNumericInput(session, "da2_raw_p_cutoff", value = 0.05)
+    reset_common("da2")
+  }, ignoreInit = TRUE)
   reset_heatmap_controls <- function(prefix) {
     cluster_k <- if (is.null(rv$data)) 1 else length(levels(group_info()$Group))
     heatmap_auto_cluster_k[[prefix]] <- cluster_k
@@ -487,6 +627,24 @@ server <- function(input, output, session) {
   observeEvent(input$reset_feature_umap, { updateSelectInput(session, "feature_umap_source", selected = "rf"); updateNumericInput(session, "feature_top_umap", value = 50); updateNumericInput(session, "feature_umap_min_valid", value = 0.5); updateNumericInput(session, "feature_umap_neighbors", value = 10); updateNumericInput(session, "feature_umap_min_dist", value = 0.1); reset_common("feature_umap") })
   observeEvent(input$reset_feature_hm, { updateSelectInput(session, "feature_hm_source", selected = "rf"); updateNumericInput(session, "feature_top_hm", value = 50); reset_heatmap_controls("feature_hm"); reset_common("feature_hm", palette = FALSE, width_pt = default_expr_heatmap_width_pt, height_pt = default_expr_heatmap_height_pt) })
   observeEvent(input$reset_sling, { updateSelectInput(session, "sling_reduction", selected = "PCA"); updateNumericInput(session, "sling_top", value = 50); updateNumericInput(session, "sling_heatmap_w_pt", value = default_expr_heatmap_width_pt); updateNumericInput(session, "sling_heatmap_h_pt", value = default_expr_heatmap_height_pt); reset_common("sling") })
+  observeEvent(input$reset_explorer, {
+    rv$explorer_resolution <- protein_explorer_empty_resolution()
+    rv$explorer_selected <- character()
+    updateTextAreaInput(session, "explorer_queries", value = "")
+    updateSelectInput(session, "explorer_plot_mode", selected = "boxplot_points")
+    updateSelectInput(session, "explorer_summary_overlay", selected = "none")
+    updateSelectInput(session, "explorer_scale", selected = "log2p1")
+    updateCheckboxInput(session, "explorer_subject_lines", value = TRUE)
+    updateSelectInput(session, "explorer_y_scale", selected = "free")
+    updateNumericInput(session, "explorer_point_size", value = 1.8)
+    updateCheckboxInput(session, "explorer_stats_enabled", value = FALSE)
+    reset_common("explorer")
+    rv$explorer_observations <- NULL
+    rv$explorer_pair_report <- NULL
+    rv$explorer_snapshot <- NULL
+    rv$explorer_stale <- FALSE
+    rv$output_summary[["explorer"]] <- NULL
+  }, ignoreInit = TRUE)
   annotation_path <- reactive({
     preset <- input$annotation_preset %||% "human"
     if (preset == "human") return(file.path(annotation_dir, "uniprot_reviewed_human_9606_annotations.csv"))
@@ -500,8 +658,9 @@ server <- function(input, output, session) {
     png_template <- paste0(png_base, "_%d.%s")
     png <- paste0(png_base, "_1.png")
     ok <- FALSE
-    if (requireNamespace("pdftools", quietly = TRUE) && file.exists(pdf)) {
-      try({ pdftools::pdf_convert(pdf, format = "png", pages = 1, dpi = 144, filenames = png_template, verbose = FALSE); ok <- file.exists(png) }, silent = TRUE)
+    pdf <- preview_file_or_null(pdf)
+    if (requireNamespace("pdftools", quietly = TRUE) && !is.null(pdf)) {
+      try({ pdftools::pdf_convert(pdf, format = "png", pages = 1, dpi = 144, filenames = png_template, verbose = FALSE); ok <- !is.null(preview_file_or_null(png)) }, silent = TRUE)
     }
     if (ok) png else NA_character_
   }
@@ -521,19 +680,21 @@ server <- function(input, output, session) {
       l1 = list(seed = input$l1_seed, split_mode = input$l1_split_mode, train_prop = input$l1_train_prop, small_sample = isTRUE(input$l1_small_sample), alpha = input$l1_alpha, lambda = input$l1_lambda, cv_folds = input$l1_folds, top_n = input$l1_top, stability_repeats = input$l1_stability_repeats, stability_training_proportion = input$l1_train_prop),
       rfl1 = list(seed = input$rfl1_seed, split_mode = input$rfl1_split_mode, train_prop = input$rfl1_train_prop, small_sample = isTRUE(input$rfl1_small_sample), top_n = input$rfl1_top, ntree = input$rfl1_ntree, mtry = input$rfl1_mtry, alpha = input$rfl1_alpha, lambda = input$rfl1_lambda, cv_folds = input$rfl1_folds, stability_repeats = input$rfl1_stability_repeats, stability_training_proportion = input$rfl1_train_prop, stability_rf_top20_weight = input$rfl1_stability_rf_top20_weight, stability_rf_top50_weight = input$rfl1_stability_rf_top50_weight, stability_l1_weight = input$rfl1_stability_l1_weight, stability_gini_weight = input$rfl1_stability_gini_weight),
       volcano = list(reference_group = input$volcano_a, comparison_group = input$volcano_b, fc_method = input$volcano_fc_method, test_method = input$volcano_test_method, significance_metric = input$volcano_sig_metric, log2fc_cutoff = input$log2fc, adjusted_p_cutoff = input$adj_p_cutoff, raw_p_cutoff = input$raw_p_cutoff),
+      da2 = list(selected_groups = input$da2_groups, reference_group = input$da2_reference, contrast_mode = input$da2_contrast_mode, subject_adjustment = isTRUE(input$da2_subject_adjust), input_scale = input$da2_scale, min_valid_fraction = input$da2_min_valid_fraction, significance_metric = input$da2_sig_metric, effect_cutoff = input$da2_effect_cutoff, q_cutoff = input$da2_q_cutoff, raw_p_cutoff = input$da2_raw_p_cutoff, overall_requested = isTRUE(input$da2_request_overall)),
       qc = list(heatmap_top_n = input$qc_heatmap_top_n, palette = input$qc_palette, width_pt = input$qc_w_pt, height_pt = input$qc_h_pt, heatmap_width_pt = input$qc_heatmap_w_pt, heatmap_height_pt = input$qc_heatmap_h_pt),
       rank = list(transform = input$rank_transform %||% "log2"),
       cor = list(method = input$cor_method, sample_order = input$cor_order, clustering_distance = input$cor_cluster_distance, clustering_linkage = input$cor_cluster_linkage, clustering_k = input$cor_cluster_k),
       exprhm = list(top_n = input$hm_top, row_clustering = input$hm_row_cluster, row_hierarchical_k = input$hm_row_hclust_k, row_kmeans_k = input$hm_row_k, column_clustering = input$hm_col_cluster, column_hierarchical_k = input$hm_col_hclust_k, column_kmeans_k = input$hm_col_k, row_labels = input$hm_row_labels, color_scheme = input$hm_color_scheme, group_palette = input$hm_group_palette, group_annotation_colors = heatmap_annotation_colors("hm", "group", levels(group_info()$Group)), cluster_palette = input$hm_cluster_palette, cluster_annotation_colors = heatmap_annotation_colors("hm", "cluster", heatmap_cluster_labels("hm"))),
       feature_hm = list(source = input$feature_hm_source, top_n = input$feature_top_hm, row_clustering = input$feature_hm_row_cluster, row_hierarchical_k = input$feature_hm_row_hclust_k, row_kmeans_k = input$feature_hm_row_k, column_clustering = input$feature_hm_col_cluster, column_hierarchical_k = input$feature_hm_col_hclust_k, column_kmeans_k = input$feature_hm_col_k, row_labels = input$feature_hm_row_labels, color_scheme = input$feature_hm_color_scheme, group_palette = input$feature_hm_group_palette, group_annotation_colors = heatmap_annotation_colors("feature_hm", "group", levels(group_info()$Group)), cluster_palette = input$feature_hm_cluster_palette, cluster_annotation_colors = heatmap_annotation_colors("feature_hm", "cluster", heatmap_cluster_labels("feature_hm"))),
       feature_umap = list(source = input$feature_umap_source, top_n = input$feature_top_umap, min_valid_fraction = input$feature_umap_min_valid, n_neighbors = input$feature_umap_neighbors, min_dist = input$feature_umap_min_dist),
+      explorer = explorer_settings(),
       list()
     )
   }
   write_analysis_manifest <- function(id, pdfs, csvs, note = NULL) {
     if (!requireNamespace("jsonlite", quietly = TRUE) || is.null(rv$data)) return(invisible(NULL))
     dat <- data_for_analysis()
-    files <- unique(normalizePath(c(pdfs[file.exists(pdfs)], csvs[file.exists(csvs)]), winslash = "/", mustWork = FALSE))
+    files <- unique(normalizePath(c(existing_files(pdfs), existing_files(csvs)), winslash = "/", mustWork = FALSE))
     manifest <- list(
       app = list(name = "ProteoPostZ", version = app_version, generated_at = format(Sys.time(), "%Y-%m-%d %H:%M:%S %z")),
       runtime = list(proteopostz_version = app_version, r_version = R.version$version.string, platform = R.version$platform),
@@ -573,25 +734,38 @@ server <- function(input, output, session) {
     writeLines(html, html_path, useBytes = TRUE)
     invisible(list(json = json_path, html = html_path))
   }
-  finish <- function(id, pdfs, csvs = character(), export_csv = TRUE, note = NULL) {
-    if (!export_csv && length(csvs) > 0) unlink(csvs[file.exists(csvs)], force = TRUE)
-    valid_pdfs <- pdfs[file.exists(pdfs)]
+  finish <- function(id, pdfs, csvs = character(), export_csv = TRUE, note = NULL, output_dir = NULL, run_id = NULL, engine = NULL, pdf_label = "PDF", csv_label = "CSV") {
+    if (!export_csv && length(csvs) > 0) unlink(existing_files(csvs), force = TRUE)
+    valid_pdfs <- existing_files(pdfs)
     pngs <- character()
     old_pngs <- rv$preview_files[[id]]
-    if (!is.null(old_pngs)) unlink(old_pngs[file.exists(old_pngs)], force = TRUE)
+    if (!is.null(old_pngs)) unlink(existing_files(old_pngs), force = TRUE)
     if (length(valid_pdfs) > 0) {
       pngs <- vapply(valid_pdfs, preview_pdf, character(1))
-      pngs <- pngs[!is.na(pngs) & file.exists(pngs)]
+      pngs <- existing_files(pngs)
     }
     rv$preview_files[[id]] <- pngs
     rv$preview_index[[id]] <- if (length(pngs) > 0) 1 else NULL
     rv$preview[[id]] <- if (length(pngs) > 0) pngs[[1]] else NULL
     rv$preview_token[[id]] <- as.numeric(Sys.time())
-    csv_msg <- if (export_csv && any(file.exists(csvs))) paste("CSV:", paste(normalizePath(csvs[file.exists(csvs)], winslash = "/"), collapse = "\n     ")) else "CSV: not generated"
-    pdf_msg <- paste("PDF:", paste(normalizePath(pdfs[file.exists(pdfs)], winslash = "/"), collapse = "\n     "))
+    valid_csvs <- existing_files(csvs)
+    csv_msg <- if (export_csv && length(valid_csvs)) paste("CSV:", paste(normalizePath(valid_csvs, winslash = "/"), collapse = "\n     ")) else "CSV: not generated"
+    pdf_msg <- paste("PDF:", paste(normalizePath(valid_pdfs, winslash = "/"), collapse = "\n     "))
     if (!is.null(rv$data)) try(data.table::fwrite(sample_metadata(), file.path(outdir(), "sample_metadata.csv")), silent = TRUE)
     manifest_paths <- tryCatch(write_analysis_manifest(id, pdfs, if (export_csv) csvs else character(), note), error = function(e) NULL)
     manifest_msg <- if (!is.null(manifest_paths)) paste("Summary:", normalizePath(manifest_paths$html, winslash = "/", mustWork = FALSE), "\nManifest:", normalizePath(manifest_paths$json, winslash = "/", mustWork = FALSE)) else NULL
+    files_for_dir <- c(valid_pdfs, valid_csvs)
+    summary_dir <- output_dir %||% if (length(files_for_dir)) dirname(files_for_dir[[1L]]) else outdir()
+    rv$output_summary[[id]] <- list(
+      run_id = run_id,
+      engine = engine,
+      output_dir = summary_dir,
+      pdfs = valid_pdfs,
+      csvs = if (export_csv) valid_csvs else character(),
+      metadata = if (!is.null(manifest_paths)) unlist(manifest_paths, use.names = FALSE) else character(),
+      pdf_label = pdf_label,
+      csv_label = csv_label
+    )
     rv$status[[id]] <- paste(c(note, pdf_msg, csv_msg, manifest_msg), collapse = "\n")
   }
 
@@ -608,6 +782,7 @@ server <- function(input, output, session) {
     rv$preview[[id]] <- NULL
     rv$preview_files[[id]] <- character()
     rv$preview_index[[id]] <- NULL
+    rv$output_summary[[id]] <- NULL
     rv$status[[id]] <- paste0(label, " running...")
     withProgress(message = paste("Running", label), value = 0.1, {
       tryCatch({
@@ -625,13 +800,14 @@ server <- function(input, output, session) {
     display <- trimws(display)
     suffix <- vapply(idx, function(i) input[[sample_input_id("grp_suffix", i)]] %||% rv$groups[[originals[[i]]]] %||% "1", character(1))
     suffix <- clean_group_suffix(suffix)
-    data.frame(
+    normalize_sample_metadata(data.frame(
       original_name = originals,
       display_name = display,
       group_suffix = suffix,
       group = paste0("Group", suffix),
+      Subject = vapply(idx, function(i) input[[sample_input_id("subject", i)]] %||% "", character(1)),
       stringsAsFactors = FALSE
-    )
+    ))
   })
 
   sample_name_problem <- reactive({
@@ -667,6 +843,64 @@ server <- function(input, output, session) {
     dat$sample_metadata <- meta
     dat
   })
+  explorer_index <- reactive({
+    req(rv$data)
+    cached <- shiny::isolate(explorer_index_cache())
+    if (is.null(cached)) {
+      cached <- build_protein_explorer_index(rv$data)
+      explorer_index_cache(cached)
+    }
+    cached
+  })
+
+  explorer_settings <- reactive({
+    list(
+      plot_mode = input$explorer_plot_mode %||% "boxplot_points",
+      summary_overlay = input$explorer_summary_overlay %||% "none",
+      display_scale = input$explorer_scale %||% "log2p1",
+      subject_lines = isTRUE(input$explorer_subject_lines),
+      y_scale = input$explorer_y_scale %||% "free",
+      columns = 2L,
+      point_size = as.numeric(input$explorer_point_size %||% 1.8),
+      palette = input$explorer_palette %||% "npg",
+      statistics_enabled = isTRUE(input$explorer_stats_enabled),
+      test_method = input$explorer_test_method %||% "welch",
+      group_a = input$explorer_group_a %||% "",
+      group_b = input$explorer_group_b %||% ""
+    )
+  })
+  explorer_live_state <- reactive({
+    req(rv$data)
+    state <- protein_explorer_snapshot_state(data_for_analysis(), sample_metadata(), rv$explorer_selected, explorer_settings())
+    state$lookup_resolution <- rv$explorer_resolution
+    state
+  })
+  observe({
+    if (is.null(rv$data) || is.null(rv$explorer_snapshot)) return()
+    if (!protein_explorer_snapshot_matches(rv$explorer_snapshot, explorer_live_state())) {
+      rv$explorer_stale <- TRUE
+      old_pngs <- rv$preview_files[["explorer"]]
+      if (!is.null(old_pngs)) unlink(existing_files(old_pngs), force = TRUE)
+      rv$preview[["explorer"]] <- NULL
+      rv$preview_files[["explorer"]] <- character()
+      rv$preview_index[["explorer"]] <- NULL
+      rv$explorer_observations <- NULL
+      rv$explorer_pair_report <- NULL
+      rv$status[["explorer"]] <- "Protein Explorer result is stale because dataset, sample metadata, selected proteins, or Explorer settings changed. Run Protein Explorer again."
+    }
+  })
+  observe({
+    if (is.null(rv$data) || is.null(rv$da2_snapshot)) return()
+    if (!da2_snapshot_matches(rv$da2_snapshot, da2_live_snapshot())) {
+      rv$da2_stale <- TRUE
+      old_pngs <- rv$preview_files[["da2"]]
+      if (!is.null(old_pngs)) unlink(existing_files(old_pngs), force = TRUE)
+      rv$preview[["da2"]] <- NULL
+      rv$preview_files[["da2"]] <- character()
+      rv$preview_index[["da2"]] <- NULL
+      rv$status[["da2"]] <- "DA 2.0 result is stale because a dataset, sample metadata, group, contrast, Subject, scale, filter, or method input changed. Run Differential Analysis 2.0 again."
+    }
+  })
 
   observeEvent(input$load_data, {
     req(input$file_path)
@@ -700,7 +934,7 @@ server <- function(input, output, session) {
           data.table::fwrite(dat$counts, file.path(outdir(), "identified_protein_counts.csv"))
         }
         data.table::fwrite(dat$meta, file.path(outdir(), if (is_standard_matrix_data(dat)) "feature_metadata.csv" else "protein_metadata.csv"))
-        data.table::fwrite(data.frame(original_name = dat$samples, display_name = dat$samples, group_suffix = "1", group = "Group1", stringsAsFactors = FALSE), file.path(outdir(), "sample_metadata.csv"))
+        data.table::fwrite(data.frame(original_name = dat$samples, display_name = dat$samples, group_suffix = "1", group = "Group1", Subject = NA_character_, stringsAsFactors = FALSE), file.path(outdir(), "sample_metadata.csv"))
       }, error = function(e) {
         rv$load_error <- conditionMessage(e)
         showNotification(rv$load_error, type = "error", duration = 10)
@@ -715,6 +949,98 @@ server <- function(input, output, session) {
   })
 
   group_info <- reactive({ req(rv$data); meta <- sample_metadata(); make_group_info(meta$display_name, meta$group) })
+  da2_selected_group_order <- reactive({
+    req(rv$data)
+    available <- levels(group_info()$Group)
+    requested <- input$da2_groups
+    if (is.null(requested)) available else intersect(as.character(requested), available)
+  })
+  da2_reference_group <- reactive({
+    selected <- da2_selected_group_order()
+    requested <- as.character(input$da2_reference %||% "")
+    if (length(selected) && requested %in% selected) requested else if (length(selected)) selected[[1L]] else NA_character_
+  })
+  da2_subject_available <- reactive({
+    req(rv$data)
+    any(!is.na(normalize_subject_values(sample_metadata()$Subject)))
+  })
+  da2_engine <- reactive({
+    requested <- as.character(input$da2_engine %||% "limma")
+    if (requested %in% c("limma", "proDA")) requested else "limma"
+  })
+  da2_proda_normalization <- reactive({
+    if (identical(da2_engine(), "proDA") && isTRUE(input$da2_proda_median_normalization)) {
+      "proDA_median_normalization"
+    } else {
+      "none"
+    }
+  })
+  da2_invalid_design <- function(message) list(
+    valid = FALSE, full_rank = FALSE, subject_mode = FALSE, group_order = character(), selected_groups = character(),
+    sample_table = data.frame(), included_sample_ids = character(), excluded_sample_ids = character(),
+    design_rank = 0L, residual_df = NA_integer_, issues = da_empty_issue_table(), failure_reason = as.character(message)
+  )
+  da2_current_design <- reactive({
+    req(rv$data)
+    selected <- da2_selected_group_order()
+    tryCatch(
+      build_group_design(sample_metadata(), rv$data$samples, selected_sample_ids = rv$data$samples,
+                         group_order = selected, selected_groups = selected,
+                         subject_mode = isTRUE(input$da2_subject_adjust)),
+      error = function(e) da2_invalid_design(conditionMessage(e))
+    )
+  })
+  da2_current_contrast_bundle <- reactive({
+    design <- da2_current_design()
+    if (!isTRUE(design$valid)) return(list(valid = FALSE, design = design, contrasts = list(), review = data.frame(), message = design$failure_reason))
+    mode <- input$da2_contrast_mode %||% "reference_vs_others"
+    pairs <- NULL
+    if (identical(mode, "selected_pairwise")) {
+      pair_keys <- as.character(input$da2_pairwise_pairs %||% character())
+      pairs <- lapply(pair_keys, function(key) {
+        parts <- strsplit(key, "::", fixed = TRUE)[[1L]]
+        selected <- design$group_order
+        c(selected[[as.integer(parts[[1L]])]], selected[[as.integer(parts[[2L]])]])
+      })
+    }
+    weights <- NULL
+    if (identical(mode, "custom_weighted")) {
+      if (!isTRUE(input$da2_advanced_open)) return(list(valid = FALSE, design = design, contrasts = list(), review = data.frame(), message = "Open advanced contrast controls before using a custom weighted contrast."))
+      weights <- stats::setNames(vapply(seq_along(design$group_order), function(i) {
+        value <- input[[paste0("da2_weight_", i)]]
+        if (is.null(value)) NA_real_ else as.numeric(value)
+      }, numeric(1)), design$group_order)
+    }
+    generated <- tryCatch(
+      da2_generate_contrasts(design, mode = mode, reference_group = da2_reference_group(), pairwise = pairs, custom_weights = weights),
+      error = function(e) list(valid = FALSE, contrasts = list(), review = data.frame(), mode = mode, validation = list(valid = FALSE, issues = da_issue("Contrasts", "invalid", conditionMessage(e)), duplicates = data.frame()), message = conditionMessage(e))
+    )
+    generated$design <- design
+    generated$valid <- isTRUE(generated$validation$valid)
+    generated
+  })
+  da2_live_snapshot <- reactive({
+    req(rv$data)
+    bundle <- da2_current_contrast_bundle()
+    da2_snapshot_state(rv$da2_dataset_token, rv$data, sample_metadata(), da2_selected_group_order(), da2_reference_group(),
+                       bundle$contrasts %||% list(), isTRUE(input$da2_subject_adjust), input$da2_scale %||% "raw_linear",
+                       input$da2_min_valid_fraction %||% 0, method = da2_engine(),
+                       normalization = da2_proda_normalization())
+  })
+  da2_diagnostic_rows <- function(design) {
+    sample_table <- design$sample_table %||% data.frame()
+    included <- design$included_sample_ids %||% character()
+    excluded <- design$structural_exclusions %||% data.frame()
+    rows <- data.frame(
+      Check = c("Selected groups", "Structural sample count", "Included samples", "Excluded samples", "Subject adjustment", "Retained Subjects", "Design rank/status"),
+      Status = c(if (length(design$group_order %||% character()) >= 2L) "OK" else "invalid", if (isTRUE(design$valid)) "OK" else "invalid", if (length(included)) "OK" else "invalid", if (nrow(excluded)) "review" else "none", if (isTRUE(design$subject_mode)) "ON" else "OFF", if (isTRUE(design$subject_mode)) paste(design$subject_order %||% character(), collapse = ", ") else "not used", if (isTRUE(design$full_rank)) "full rank" else "invalid"),
+      Reason = c(paste(design$group_order %||% character(), collapse = " -> "), as.character(design$design_nrow %||% 0L), paste(included, collapse = ", "), if (nrow(excluded)) paste(paste(excluded$SampleID, excluded$ExclusionReason, sep = ": "), collapse = ", ") else "None", if (isTRUE(design$subject_mode)) "Subject-blocked fixed effects" else "Unpaired group means", if (isTRUE(design$subject_mode)) paste0(length(design$subject_order %||% character()), " retained") else "None", paste0(design$design_rank %||% 0L, "/", design$design_ncol %||% 0L, "; residual df ", design$residual_df %||% "NA")), stringsAsFactors = FALSE
+    )
+    if (!is.null(design$issues) && nrow(design$issues)) {
+      rows <- rbind(rows, data.frame(Check = paste0("T4: ", design$issues$Check), Status = design$issues$Status, Reason = design$issues$Reason, stringsAsFactors = FALSE))
+    }
+    rows
+  }
   cor_auto_cluster_k <- reactiveVal(1)
   heatmap_auto_cluster_k <- reactiveValues(hm = 1, feature_hm = 1)
   heatmap_cluster_labels <- function(prefix) {
@@ -781,16 +1107,28 @@ server <- function(input, output, session) {
     req(rv$data)
     originals <- rv$data$samples
     tagList(lapply(seq_along(originals), function(i) {
-      layout_columns(col_widths = c(5, 3, 4),
+      layout_columns(col_widths = c(4, 2, 3, 3),
         div(class = "small-note", originals[[i]]),
         textInput(sample_input_id("grp_suffix", i), "Group suffix", value = rv$groups[[originals[[i]]]] %||% "1", placeholder = "1"),
-        textInput(sample_input_id("sample_name", i), "Display sample name", value = originals[[i]])
+        textInput(sample_input_id("sample_name", i), "Display sample name", value = originals[[i]]),
+        textInput(sample_input_id("subject", i), "Subject (optional)", value = "", placeholder = "e.g. S01")
       )
     }))
   })
   output$sample_name_warning <- renderText({
     req(rv$data)
     sample_name_problem()
+  })
+  output$subject_warning <- renderText({
+    req(rv$data)
+    validation <- validate_sample_metadata(sample_metadata(), matrix_sample_ids = rv$data$samples)
+    optional_note <- "Subject is optional. Leave blank for independent samples. Use the same Subject ID only for matched or repeated measurements from the same biological unit."
+    structural <- validation$issues[!validation$issues$Check %in% c("Subject", "SubjectGroup"), , drop = FALSE]
+    subject_errors <- validation$issues[validation$issues$Check == "SubjectGroup", , drop = FALSE]
+    if (!nrow(structural) && !nrow(subject_errors)) return(optional_note)
+    details <- paste(sprintf("%s: %s", structural$Check, structural$Reason), collapse = " ")
+    if (nrow(subject_errors)) details <- paste(details, paste(sprintf("%s: %s", subject_errors$Check, subject_errors$Reason), collapse = " "))
+    paste(optional_note, details)
   })
   output$input_error <- renderText({ rv$load_error %||% "" })
   output$input_overview_title <- renderUI({
@@ -853,7 +1191,409 @@ server <- function(input, output, session) {
   output$venn_note <- renderUI({ venn_upset_note_ui() })
   output$upset_note <- renderUI({ venn_upset_note_ui() })
   output$volcano_groups <- renderUI({ req(rv$data); gs <- levels(group_info()$Group); tagList(selectInput("volcano_a", "Reference group", choices = gs), selectInput("volcano_b", "Comparison group", choices = gs, selected = gs[min(2, length(gs))])) })
+  output$da2_group_controls <- renderUI({
+    req(rv$data)
+    gs <- levels(group_info()$Group)
+    selected <- if (is.null(input$da2_groups)) gs else intersect(as.character(input$da2_groups), gs)
+    reference <- if (!is.null(input$da2_reference) && input$da2_reference %in% selected) input$da2_reference else if (length(selected)) selected[[1L]] else character()
+    tagList(
+      selectizeInput("da2_groups", "Groups", choices = gs, selected = selected, multiple = TRUE, options = list(plugins = list("remove_button"))),
+      selectInput("da2_reference", "Reference group", choices = selected, selected = reference),
+      div(class = "small-note", "Automatic contrasts use comparison - reference. Selected samples outside these groups are excluded from this run and shown in diagnostics.")
+    )
+  })
+  output$da2_engine_status <- renderUI({
+    if (!identical(da2_engine(), "proDA")) {
+      return(div(class = "small-note", "Default engine: limma. proDA is an explicit validated alternative; the legacy Volcano workflow is unchanged."))
+    }
+    status <- proda_validated_runtime_status()
+    if (!isTRUE(status$available) || !isTRUE(status$compatible)) {
+      return(div(class = "sample-warning", status$message))
+    }
+    div(class = "small-note", paste0(status$message, " Incompatible scale, zero values, or prior imputation will stop the proDA analysis. ProteoPostZ will not automatically switch to limma."))
+  })
+  output$da2_scale_control <- renderUI({
+    proda <- identical(da2_engine(), "proDA")
+    choices <- if (proda) {
+      c("Raw linear abundance -> log2(x)" = "raw_linear", "Already log2 abundance -> use as supplied" = "already_log2")
+    } else {
+      c("Raw linear abundance -> log2(x + 1)" = "raw_linear", "Already log2 abundance -> use as supplied" = "already_log2")
+    }
+    tagList(
+      radioButtons("da2_scale", "Input scale (declare explicitly)", choices = choices, selected = input$da2_scale %||% "raw_linear"),
+      if (proda) div(class = "small-note", "proDA uses explicit log2(x) for raw-linear input; it never guesses scale and never uses log2(x + 1).") else NULL
+    )
+  })
+  output$da2_proda_controls <- renderUI({
+    if (!identical(da2_engine(), "proDA")) return(NULL)
+    status <- proda_validated_runtime_status()
+    if (!isTRUE(status$available) || !isTRUE(status$compatible)) return(NULL)
+    tagList(
+      checkboxInput("da2_proda_median_normalization", "Use proDA median normalization (advanced; default OFF)", FALSE),
+      div(class = "small-note", "Uses native proDA::median_normalization(). Missing values are ignored. The method assumes the majority of protein rows do not systematically change; it is optional and not universally appropriate.")
+    )
+  })
+  output$da2_subject_control <- renderUI({
+    req(rv$data)
+    if (!isTRUE(da2_subject_available())) {
+      if (isTRUE(input$da2_subject_adjust)) updateCheckboxInput(session, "da2_subject_adjust", value = FALSE)
+      return(div(class = "small-note", "Subject is optional. Leave blank for independent samples. Use the same Subject ID only for matched or repeated measurements from the same biological unit. Subject is never inferred from sample names."))
+    }
+    checkboxInput("da2_subject_adjust", "Adjust for Subject (fixed effects)", value = isTRUE(input$da2_subject_adjust))
+  })
+  output$da2_pair_controls <- renderUI({
+    req(rv$data)
+    if (!identical(input$da2_contrast_mode %||% "reference_vs_others", "selected_pairwise")) return(NULL)
+    groups <- da2_selected_group_order()
+    if (length(groups) < 2L) return(div(class = "small-note", "Select at least two groups before choosing directed pairwise contrasts."))
+    pairs <- expand.grid(comparison = groups, reference = groups, stringsAsFactors = FALSE)
+    pairs <- pairs[pairs$comparison != pairs$reference, , drop = FALSE]
+    values <- paste0(match(pairs$comparison, groups), "::", match(pairs$reference, groups))
+    labels <- paste0(pairs$comparison, " - ", pairs$reference, " (positive means ", pairs$comparison, " higher)")
+    names(values) <- labels
+    checkboxGroupInput("da2_pairwise_pairs", "Directed pairwise contrasts", choices = values, selected = intersect(input$da2_pairwise_pairs %||% character(), values))
+  })
+  output$da2_custom_weights <- renderUI({
+    if (!identical(input$da2_contrast_mode %||% "reference_vs_others", "custom_weighted")) return(NULL)
+    if (!isTRUE(input$da2_advanced_open)) return(div(class = "small-note", "Custom weights are hidden until advanced controls are opened."))
+    groups <- da2_selected_group_order()
+    if (length(groups) < 2L) return(div(class = "small-note", "Select at least two groups before entering weights."))
+    tagList(div(class = "small-note", "Enter finite group weights only. T4 requires sum = 0, positive weights = +1, negative weights = -1; Subject weights are not accepted. Example: C = 1, A = -0.5, B = -0.5."), lapply(seq_along(groups), function(i) numericInput(paste0("da2_weight_", i), paste0(groups[[i]], " weight"), value = as.numeric(input[[paste0("da2_weight_", i)]] %||% 0), step = 0.1)))
+  })
+  output$da2_design_summary <- renderUI({
+    if (is.null(rv$data)) return(div(class = "inline-status", "Load data to review the DA 2.0 design."))
+    design <- da2_current_design()
+    scale <- input$da2_scale %||% "raw_linear"
+    scale_label <- if (identical(scale, "already_log2")) "Already log2" else "Raw linear"
+    normalization <- da2_proda_normalization()
+    normalization_label <- if (identical(normalization, "none")) "None" else "proDA median normalization"
+    design_label <- if (isTRUE(design$full_rank)) {
+      paste0("Valid, full rank (", design$design_rank %||% 0L, "/", design$design_ncol %||% 0L, "; residual df ", design$residual_df %||% "NA", ")")
+    } else {
+      paste0("Invalid: ", design$failure_reason %||% "design validation failed")
+    }
+    rows <- list(
+      c("Engine", da2_engine()),
+      c("Groups", paste(design$group_order %||% character(), collapse = " -> ")),
+      c("Samples", as.character(length(design$included_sample_ids %||% character()))),
+      c("Subject adjustment", if (isTRUE(design$subject_mode)) "On (fixed effects)" else "Off"),
+      c("Design", design_label),
+      c("Input scale", scale_label),
+      c("Normalization", normalization_label)
+    )
+    div(class = "da2-summary-grid", lapply(rows, function(row) {
+      div(strong(row[[1L]]), div(class = "summary-value", row[[2L]]))
+    }))
+  })
+  output$da2_contrast_message <- renderText({
+    req(rv$data)
+    bundle <- da2_current_contrast_bundle()
+    if (!isTRUE(bundle$valid)) return(paste0("Contrast review unavailable: ", bundle$message %||% "T4 validation failed."))
+    paste0(length(bundle$contrasts), " biological contrast(s). Direction is comparison - reference; positive effect means comparison is higher.")
+  })
+  output$da2_contrast_summary <- renderUI({
+    if (is.null(rv$data)) return(NULL)
+    bundle <- da2_current_contrast_bundle()
+    labels <- if (isTRUE(bundle$valid) && length(bundle$contrasts)) {
+      vapply(bundle$contrasts, function(x) as.character(x$Label %||% "Unnamed contrast"), character(1))
+    } else character()
+    if (!length(labels)) return(NULL)
+    div(class = "inline-status", strong("Contrasts: "), paste(labels, collapse = "; "))
+  })
+  output$da2_result_selector <- renderUI({
+    result <- rv$da2_result
+    if (is.null(result)) return(NULL)
+    ids <- vapply(result$contrasts, function(x) as.character(x$ContrastID), character(1))
+    labels <- vapply(result$contrasts, function(x) paste0(x$Label, " (", x$ContrastID, ")"), character(1))
+    names(ids) <- labels
+    selected_id <- as.character(input$da2_result_contrast %||% rv$da2_selected_contrast %||% ids[[1L]])
+    selectInput("da2_result_contrast", "Contrast to inspect", choices = ids, selected = if (selected_id %in% ids) selected_id else ids[[1L]])
+  })
+  output$da2_result_note <- renderUI({
+    if (is.null(rv$da2_result)) return(empty_preview(rv$status[["da2"]] %||% "No DA 2.0 run generated yet."))
+    if (isTRUE(rv$da2_stale)) return(div(class = "da2-result-note", "DA 2.0 result is STALE because a dataset, metadata, group, contrast, Subject, scale, filter, or method input changed. Run again before export."))
+    result <- rv$da2_result
+    div(class = "da2-result-note", paste0("RunID ", result$run$RunID, "; engine ", da2_result_engine(result), "; design = ", result$run$Model,
+           "; effect scale = ", unique(result$results$EffectScale)[[1L]], "; contrast q adjustment = BH within contrast."))
+  })
+  output_summary_files <- function(output_dir, pattern = NULL) {
+    if (!is.character(output_dir) || length(output_dir) != 1L || is.na(output_dir) || !nzchar(output_dir) || !dir.exists(output_dir)) return(character())
+    files <- list.files(output_dir, full.names = TRUE, include.dirs = FALSE)
+    files <- files[file.exists(files)]
+    if (!is.null(pattern)) files <- files[grepl(pattern, basename(files), perl = TRUE)]
+    files
+  }
+  output_summary_metadata <- function(output_dir) {
+    own <- output_summary_files(output_dir, "\\.(json|html|txt)$")
+    root <- tryCatch(outdir(), error = function(e) "")
+    root_paths <- if (is.character(root) && length(root) == 1L && nzchar(root) && dir.exists(root) && is.character(output_dir) && length(output_dir) == 1L && nzchar(output_dir) && !identical(normalizePath(root, winslash = "/", mustWork = FALSE), normalizePath(output_dir, winslash = "/", mustWork = FALSE))) {
+      existing_files(file.path(root, c("analysis_manifest.json", "analysis_summary.html")))
+    } else character()
+    c(own, root_paths)
+  }
+  output$da2_output_summary <- renderUI({
+    if (is.null(rv$da2_result)) return(output_summary_content())
+    result <- rv$da2_result
+    output_dir <- result$run$OutputDirectory %||% ""
+    pdfs <- output_summary_files(output_dir, "\\.pdf$")
+    csvs <- output_summary_files(output_dir, "\\.csv$")
+    output_summary_content(list(
+      run_id = result$run$RunID %||% "(unavailable)",
+      engine = result$run$Engine %||% da2_result_engine(result),
+      output_dir = output_dir,
+      pdfs = pdfs,
+      csvs = csvs,
+      metadata = output_summary_metadata(output_dir)
+    ))
+  })
+  output$da2_volcano_plot <- renderPlot({
+    req(rv$da2_result, !isTRUE(rv$da2_stale))
+    selected_id <- input$da2_result_contrast %||% rv$da2_selected_contrast %||% rv$da2_result$contrasts[[1L]]$ContrastID
+    stored_rows <- da2_result_for_contrast(rv$da2_result, selected_id)
+    req(is.data.frame(stored_rows))
+    da2_volcano_plot(rv$da2_result, selected_id, input$da2_sig_metric %||% "adj_p", input$da2_effect_cutoff %||% 1, input$da2_q_cutoff %||% 0.05, input$da2_raw_p_cutoff %||% 0.05, "npg")
+  }, res = 110)
+  output$da2_t7_controls <- renderUI({
+    result <- rv$da2_result
+    if (is.null(result)) return(div(class = "small-note", "Run DA 2.0 to enable multi-contrast summaries."))
+    map <- tryCatch(da2_t7_contrast_map(result), error = function(e) data.frame())
+    if (!nrow(map)) return(div(class = "sample-warning", "No directed contrasts are available for the multi-contrast summary."))
+    labels <- stats::setNames(map$ContrastID, paste0(map$ContrastLabel, " (", map$ContrastID, ")"))
+    selected <- intersect(as.character(input$da2_t7_contrasts %||% map$ContrastID), map$ContrastID)
+    if (!length(selected)) selected <- map$ContrastID
+    tagList(
+      selectizeInput("da2_t7_contrasts", "Selected directed contrasts", choices = labels, selected = selected, multiple = TRUE, options = list(plugins = list("remove_button"))),
+      selectInput("da2_t7_selection_mode", "Heatmap protein selection", choices = c("Significant union (stored Up/Down; max 50 by default)" = "significant_union", "All eligible AnalysisIDs" = "all_eligible", "Explicit AnalysisIDs" = "selected_ids"), selected = input$da2_t7_selection_mode %||% "significant_union"),
+      conditionalPanel("input.da2_t7_selection_mode == 'selected_ids'",
+        textInput("da2_t7_selected_ids", "AnalysisIDs to include in heatmap", value = input$da2_t7_selected_ids %||% ""),
+        div(class = "small-note", "Used only when Heatmap protein selection is set to Explicit AnalysisIDs. Enter IDs separated by commas or new lines.")
+      ),
+      numericInput("da2_t7_top_n", "Maximum heatmap rows (display only; 0 = empty)", value = input$da2_t7_top_n %||% 50, min = 0, step = 1),
+      checkboxInput("da2_t7_row_cluster", "Cluster complete-effect rows (display only)", value = isTRUE(input$da2_t7_row_cluster)),
+      checkboxInput("da2_t7_col_cluster", "Cluster contrasts using complete-effect rows (display only)", value = isTRUE(input$da2_t7_col_cluster)),
+      numericInput("da2_t7_width", "PDF width (inches)", value = input$da2_t7_width %||% 8, min = 4, step = 0.5),
+      numericInput("da2_t7_height", "Heatmap PDF height (inches)", value = input$da2_t7_height %||% 8, min = 3, step = 0.5),
+      checkboxInput("da2_t7_export_csv", "Export CSV tables", value = if (is.null(input$da2_t7_export_csv)) TRUE else isTRUE(input$da2_t7_export_csv))
+    )
+  })
+  da2_t7_view <- reactive({
+    req(rv$da2_result, !isTRUE(rv$da2_stale))
+    result <- rv$da2_result
+    map <- da2_t7_contrast_map(result)
+    contrast_ids <- intersect(as.character(input$da2_t7_contrasts %||% map$ContrastID), map$ContrastID)
+    if (!length(contrast_ids)) contrast_ids <- map$ContrastID
+    mode <- input$da2_t7_selection_mode %||% "significant_union"
+    explicit <- trimws(unlist(strsplit(as.character(input$da2_t7_selected_ids %||% ""), "[,;\\r\\n]+")))
+    explicit <- explicit[nzchar(explicit)]
+    counts <- da2_t7_count_summary(result, contrast_ids)
+    heatmap <- da2_t7_prepare_heatmap(result, contrast_ids, mode, explicit, input$da2_t7_top_n %||% 50,
+                                      isTRUE(input$da2_t7_row_cluster), isTRUE(input$da2_t7_col_cluster))
+    list(result = result, contrast_ids = contrast_ids, counts = counts, heatmap = heatmap)
+  })
+  output$da2_t7_count_plot <- renderPlot({
+    if (is.null(rv$da2_result)) return(da2_t7_count_plot(data.frame()))
+    if (isTRUE(rv$da2_stale)) return(ggplot2::ggplot() + ggplot2::theme_void() + ggplot2::annotate("text", x = 1, y = 1, label = "Multi-contrast summary is stale; rerun DA 2.0."))
+    da2_t7_count_plot(da2_t7_view()$counts)
+  }, res = 110)
+  output$da2_t7_heatmap <- renderPlot({
+    if (is.null(rv$da2_result)) return(da2_t7_effect_heatmap_plot(list(empty = TRUE, empty_reason = "Run DA 2.0 to generate the multi-contrast effect heatmap.")))
+    if (isTRUE(rv$da2_stale)) return(da2_t7_effect_heatmap_plot(list(empty = TRUE, empty_reason = "Multi-contrast summary is stale; rerun DA 2.0.")))
+    da2_t7_effect_heatmap_plot(da2_t7_view()$heatmap)
+  }, res = 110)
+  output$da2_t7_note <- renderText({
+    if (is.null(rv$da2_result)) return("Multi-contrast summary uses completed standardized DA results only.")
+    if (isTRUE(rv$da2_stale)) return("Multi-contrast summary is stale because the DA run inputs changed; rerun DA 2.0 before interpreting or exporting it.")
+    view <- da2_t7_view()
+    paste0("RunID ", rv$da2_result$run$RunID, "; engine ", da2_result_engine(rv$da2_result), "; ", length(view$contrast_ids),
+           " selected contrast(s); Effect scale = ", view$heatmap$compatibility$EffectScale,
+           "; ", view$heatmap$clustering_note, " BH within each contrast; NotTestable effect cells are NA, not zero.")
+  })
   output$slingshot_groups <- renderUI({ req(rv$data); gs <- levels(group_info()$Group); tagList(selectInput("sling_start", "Start group", choices = gs, selected = gs[1]), selectInput("sling_end", "Optional end group", choices = c("None", gs), selected = "None")) })
+  output$explorer_lookup_field_ui <- renderUI({
+    choices <- protein_explorer_supported_fields()
+    selectInput("explorer_lookup_field", "Identifier field", choices = choices, selected = "Auto")
+  })
+  output$explorer_stat_controls <- renderUI({
+    if (!isTRUE(input$explorer_stats_enabled) || is.null(rv$data)) return(NULL)
+    gs <- levels(group_info()$Group)
+    tagList(
+      selectInput("explorer_test_method", "Exploratory test", choices = c("Unpaired Welch t-test" = "welch", "True paired comparison (Subject)" = "paired"), selected = "welch"),
+      selectInput("explorer_group_a", "Reference group (A)", choices = gs, selected = gs[[1L]]),
+      selectInput("explorer_group_b", "Comparison group (B)", choices = gs, selected = gs[[min(2L, length(gs))]]),
+      div(class = "small-note", "Only this directed two-group comparison is tested across every selected protein. Paired validation failures stop paired P-value generation; there is no paired-to-Welch fallback.")
+    )
+  })
+  output$explorer_candidate_ui <- renderUI({
+    d <- rv$explorer_resolution
+    if (is.null(d) || !nrow(d)) return(NULL)
+    amb <- d[!is.na(d$AnalysisID) & d$AmbiguityStatus == "exact_ambiguous", , drop = FALSE]
+    if (!nrow(amb)) return(div(class = "small-note", "No unresolved ambiguous exact lookup is waiting for candidate selection."))
+    ids <- unique(as.character(amb$AnalysisID))
+    tagList(
+      selectInput("explorer_candidate_id", "Ambiguous candidate AnalysisID (explicit selection required)", choices = ids),
+      actionButton("explorer_select_candidate", "Add explicit candidate", class = "btn-outline-primary btn-sm")
+    )
+  })
+  output$explorer_selected_controls <- renderUI({
+    ids <- unique(as.character(rv$explorer_selected %||% character()))
+    if (!length(ids)) return(div(class = "small-note", "No quantified proteins selected yet."))
+    tagList(
+      selectInput("explorer_remove_id", "Remove selected AnalysisID", choices = ids, selected = ids[[1L]]),
+      actionButton("explorer_remove_selected", "Remove selected protein", class = "btn-outline-secondary btn-sm")
+    )
+  })
+  output$explorer_resolution_status <- renderUI({
+    d <- rv$explorer_resolution
+    if (is.null(d) || !nrow(d)) return(div(class = "inline-status", "No lookup results yet."))
+    NULL
+  })
+  output$explorer_resolution_table_ui <- renderUI({
+    d <- rv$explorer_resolution
+    if (is.null(d) || !nrow(d)) return(NULL)
+    div(class = "table-pane", tableOutput("explorer_resolution_table"))
+  })
+  output$explorer_resolution_table <- renderTable({
+    d <- rv$explorer_resolution
+    req(is.data.frame(d), nrow(d) > 0L)
+    shown <- d[, intersect(c("Query", "QueriedField", "MatchedField", "MatchType", "AnalysisID", "AmbiguityStatus", "Selected", "SourceEvidence", "Reason"), colnames(d)), drop = FALSE]
+    shown
+  }, striped = TRUE, bordered = TRUE, hover = TRUE, spacing = "s", rownames = FALSE)
+  output$explorer_selected_table_ui <- renderUI({
+    ids <- unique(as.character(rv$explorer_selected %||% character()))
+    if (!length(ids) || is.null(rv$data)) return(NULL)
+    div(class = "table-pane", DTOutput("explorer_selected_table"))
+  })
+  output$explorer_selected_table <- renderDT({
+    ids <- unique(as.character(rv$explorer_selected %||% character()))
+    req(length(ids), rv$data)
+    index <- explorer_index()
+    shown <- index$representative[match(ids, index$representative$AnalysisID), , drop = FALSE]
+    shown$SelectionOrder <- seq_len(nrow(shown)); shown <- shown[, c("SelectionOrder", setdiff(colnames(shown), "SelectionOrder")), drop = FALSE]
+    datatable(shown, rownames = FALSE, options = list(pageLength = 5, scrollX = TRUE, deferRender = TRUE, processing = TRUE))
+  }, server = TRUE)
+  output$explorer_pair_table_ui <- renderUI({
+    report <- rv$explorer_pair_report
+    if (is.null(report) || is.null(report$summary) || !nrow(report$summary)) return(div(class = "inline-status", report$reason %||% "Run Protein Explorer to see structural and protein-level pairing."))
+    div(class = "table-pane", DTOutput("explorer_pair_table"))
+  })
+  output$explorer_pair_table <- renderDT({
+    report <- rv$explorer_pair_report
+    req(!is.null(report), is.data.frame(report$summary), nrow(report$summary) > 0L)
+    datatable(report$summary, rownames = FALSE, options = list(pageLength = 5, scrollX = TRUE))
+  })
+  output$explorer_missingness_table_ui <- renderUI({
+    observations <- rv$explorer_observations
+    if (is.null(observations)) return(div(class = "inline-status", "Run Protein Explorer to see observed N / total N and missingness."))
+    div(class = "table-pane", DTOutput("explorer_missingness_table"))
+  })
+  output$explorer_missingness_table <- renderDT({
+    observations <- rv$explorer_observations
+    req(!is.null(observations))
+    datatable(protein_explorer_missingness(observations), rownames = FALSE, options = list(pageLength = 8, scrollX = TRUE))
+  })
+  observeEvent(input$explorer_resolve, {
+    req(rv$data)
+    queries <- trimws(unlist(strsplit(as.character(input$explorer_queries %||% ""), "\\r?\\n")))
+    queries <- queries[nzchar(queries)]
+    if (!length(queries)) { rv$explorer_resolution <- protein_explorer_empty_resolution(); rv$explorer_selected <- character(); return() }
+    index <- explorer_index()
+    field <- input$explorer_lookup_field %||% "Auto"
+    records <- lapply(seq_along(queries), function(i) {
+      q <- resolve_protein_explorer_lookup(index, queries[[i]], field)
+      if (nrow(q$resolution)) {
+        out <- q$resolution
+        out$ResolutionStatus <- q$status
+        out$Reason <- q$reason
+        out$ResolutionOrder <- i
+        out
+      } else {
+        out <- as.data.frame(setNames(replicate(length(protein_explorer_resolution_columns()), NA, simplify = FALSE), protein_explorer_resolution_columns()), stringsAsFactors = FALSE)
+        out$Query <- q$query; out$QueriedField <- q$queried_field; out$AmbiguityStatus <- q$status; out$SourceEvidence <- q$reason; out$Selected <- FALSE; out$CandidateRank <- NA_integer_; out$ResolutionStatus <- q$status; out$Reason <- q$reason; out$ResolutionOrder <- i
+        out
+      }
+    })
+    rv$explorer_resolution <- do.call(rbind, records)
+    auto_ids <- unique(unlist(lapply(records, function(x) as.character(x$AnalysisID[x$ResolutionStatus == "exact_unique" & x$Selected %in% TRUE])), use.names = FALSE))
+    auto_ids <- auto_ids[!is.na(auto_ids) & nzchar(auto_ids)]
+    rv$explorer_selected <- unique(c(rv$explorer_selected, auto_ids))
+    rv$explorer_stale <- is.null(rv$explorer_snapshot)
+  }, ignoreInit = TRUE)
+  observeEvent(input$explorer_select_candidate, {
+    req(input$explorer_candidate_id)
+    chosen <- as.character(input$explorer_candidate_id)
+    d <- rv$explorer_resolution
+    use <- !is.na(d$AnalysisID) & as.character(d$AnalysisID) == chosen & d$AmbiguityStatus == "exact_ambiguous"
+    if (!any(use)) { showNotification("Select an exact ambiguous candidate before adding it.", type = "error"); return() }
+    d$Selected[use] <- TRUE
+    d$ResolutionStatus[use] <- "explicit_selected"
+    rv$explorer_resolution <- d
+    rv$explorer_selected <- unique(c(rv$explorer_selected, chosen))
+    rv$explorer_stale <- is.null(rv$explorer_snapshot)
+  }, ignoreInit = TRUE)
+  observeEvent(input$explorer_remove_selected, {
+    remove_id <- as.character(input$explorer_remove_id %||% "")
+    if (!nzchar(remove_id)) return()
+    rv$explorer_selected <- setdiff(rv$explorer_selected, remove_id)
+    if (nrow(rv$explorer_resolution)) rv$explorer_resolution$Selected[as.character(rv$explorer_resolution$AnalysisID) == remove_id] <- FALSE
+    rv$explorer_stale <- is.null(rv$explorer_snapshot)
+  }, ignoreInit = TRUE)
+
+  observeEvent(input$run_explorer, {
+    # A new run owns its snapshot.  Clearing this before execution prevents a
+    # failed run from leaving the previous successful result looking current.
+    rv$explorer_snapshot <- NULL
+    rv$explorer_stale <- FALSE
+    rv$explorer_observations <- NULL
+    rv$explorer_pair_report <- NULL
+    run_analysis("explorer", "Protein Explorer", {
+      req(rv$data)
+      selected_ids <- unique(as.character(rv$explorer_selected %||% character()))
+      selected_ids <- selected_ids[!is.na(selected_ids) & nzchar(selected_ids)]
+      if (!length(selected_ids)) stop("Select at least one quantified AnalysisID before running Protein Explorer.", call. = FALSE)
+      settings <- explorer_settings()
+      if (isTRUE(settings$statistics_enabled)) {
+        if (!settings$group_a %in% levels(group_info()$Group) || !settings$group_b %in% levels(group_info()$Group)) stop("Select two displayed groups for the exploratory comparison.", call. = FALSE)
+        if (identical(settings$group_a, settings$group_b)) stop("Exploratory comparison requires two different displayed groups.", call. = FALSE)
+      }
+      dat <- data_for_analysis()
+      observations <- protein_explorer_long_data(dat, selected_ids, sample_metadata(), display_scale = settings$display_scale)
+      group_order <- levels(group_info()$Group)
+      pair_report <- protein_explorer_subject_pair_report(observations, group_order = group_order)
+      exploratory <- NULL
+      if (isTRUE(settings$statistics_enabled)) {
+        stats_rows <- lapply(selected_ids, function(id) {
+          if (identical(settings$test_method, "paired")) protein_explorer_paired_test(observations, settings$group_a, settings$group_b, id) else protein_explorer_unpaired_test(observations, settings$group_a, settings$group_b, id)
+        })
+        exploratory <- do.call(rbind, lapply(stats_rows, function(x) { if ("Pairs" %in% colnames(x)) x$Pairs <- NULL; x }))
+        exploratory <- protein_explorer_panel_bh(exploratory, selected_ids, settings$group_a, settings$group_b)
+      }
+      run_dir <- protein_explorer_safe_run_directory(analysis_dir("explorer"))
+      page_ids <- protein_explorer_panel_page_ids(selected_ids, max_per_page = 12L)
+      pdfs <- vapply(seq_along(page_ids), function(i) {
+        page_id <- sprintf("protein_explorer_page_%03d.pdf", i)
+        pdf <- file.path(run_dir, page_id)
+        dims <- protein_explorer_adaptive_dimensions(length(page_ids[[i]]), input$explorer_w_pt, input$explorer_h_pt)
+        p <- protein_explorer_panel_plot(observations, page_ids[[i]], mode = settings$plot_mode, summary_overlay = settings$summary_overlay, palette = settings$palette, point_size = settings$point_size, subject_lines = settings$subject_lines, columns = dims$columns, y_scale = settings$y_scale)
+        ggplot2::ggsave(pdf, p, width = dims$width, height = dims$height, limitsize = FALSE)
+        pdf
+      }, character(1))
+      csvs <- protein_explorer_export_tables(observations, rv$explorer_resolution, run_dir, exploratory_statistics = exploratory, export_csv = isTRUE(input$explorer_export_csv), pair_report = pair_report)
+      state <- protein_explorer_snapshot_state(dat, sample_metadata(), selected_ids, settings)
+      state$lookup_resolution <- rv$explorer_resolution
+      rv$explorer_observations <- observations
+      rv$explorer_pair_report <- pair_report
+      rv$explorer_snapshot <- list(state = state, run_id = basename(run_dir), output_dir = run_dir, selected_analysis_ids = selected_ids)
+      rv$explorer_stale <- FALSE
+      notes <- c(
+        "Protein Explorer uses imported quantitative observations without imputation. Missing values remain NA and are not plotted as zero.",
+        paste0("Display scale: ", settings$display_scale, ". Subject connecting lines are adjacent-group visualizations only; they do not imply a time trajectory or a paired test."),
+        if (identical(settings$y_scale, "free")) "Panel y-axis: free y; absolute facet heights are not directly comparable between proteins." else if (identical(settings$y_scale, "common")) "Panel y-axis: common y across selected protein facets." else "Panel y-axis: display-only per-protein z-score; statistics use the un-z-scored displayed observations.",
+        if (!is.null(pair_report$reason) && nzchar(pair_report$reason)) pair_report$reason else "Subject pairing report distinguishes structural pairs from protein-level complete observed pairs.",
+        if (isTRUE(settings$statistics_enabled)) "Exploratory statistics are labeled BH within selected protein panel; this is not proteome-wide FDR." else "Exploratory P-values were not requested."
+      )
+      finish("explorer", pdfs, csvs, isTRUE(input$explorer_export_csv), paste(notes, collapse = "\n"), output_dir = run_dir, run_id = basename(run_dir), pdf_label = "PDF panel", csv_label = "CSV outputs")
+    })
+  })
 
   observeEvent(input$run_idbar, {
     run_analysis("idbar", count_metric_text()$barplot_title, {
@@ -927,9 +1667,9 @@ server <- function(input, output, session) {
     }
     phys_result <- run_physicochemical(sets_acc, annotation_path(), d, wh[1], wh[2], input$phys_palette)
     phys_pdfs <- c(file.path(d, paste0(c("GRAVY", "MW", "pI", "Length"), "_distribution.pdf")), file.path(d, "TM_helices_category_proportions.pdf"), file.path(d, "Subcellular_class_distribution.pdf"))
-    phys_pdfs <- phys_pdfs[file.exists(phys_pdfs)]
+    phys_pdfs <- existing_files(phys_pdfs)
     phys_csvs <- c(file.path(d, "annotation_mapping_coverage.csv"), file.path(d, "detected_proteins_annotations_long.csv"), file.path(d, "TM_helices_category_proportions.csv"), file.path(d, "Subcellular_class_counts.csv"))
-    phys_csvs <- phys_csvs[file.exists(phys_csvs)]
+    phys_csvs <- existing_files(phys_csvs)
     coverage_note <- paste(apply(phys_result$coverage, 1, function(x) paste0(x[["Group"]], ": ", x[["Matched_Proteins"]], "/", x[["Queried_Proteins"]], " matched (", format(round(as.numeric(x[["Match_Percent"]]), 1), trim = TRUE), "%)")), collapse = "; ")
     finish("phys", phys_pdfs, phys_csvs, input$phys_export_csv, paste(c(standard_mode_note(), annotation_note, paste("Annotation:", annotation_path()), paste("Annotation mapping:", coverage_note)), collapse = "\n"))
   }) })
@@ -944,6 +1684,127 @@ server <- function(input, output, session) {
   observeEvent(input$run_tsne, { run_analysis("tsne", "t-SNE plot", { req(rv$data); if (!requireNamespace("Rtsne", quietly = TRUE)) stop("t-SNE requires the Rtsne package, which is not available in the current runtime."); d <- analysis_dir("tsne"); wh <- pts("tsne"); used <- preprocess_expr(data_for_analysis()$quantity, TRUE, input$tsne_min_valid); sample_matrix <- t(used); if (nrow(sample_matrix) < 4) stop("t-SNE requires at least four samples after filtering."); perplexity <- resolve_tsne_perplexity(input$tsne_perplexity, nrow(sample_matrix)); res <- run_tsne_core(sample_matrix, perplexity, input$tsne_max_iter, seed = 123); df <- res$coordinates; df$Perplexity <- res$perplexity; df$MaxIter <- res$max_iter; df <- df |> left_join(group_info(), by = "Sample"); pdf <- file.path(d, "tSNE_plot.pdf"); csv <- file.path(d, "tSNE_coordinates.csv"); if (input$tsne_export_csv) data.table::fwrite(df, csv); p <- ggplot2::ggplot(df, ggplot2::aes(tSNE1, tSNE2, color = Group)) + ggplot2::geom_point(size = 2.4) + ggplot2::scale_color_manual(values = sci_palette(length(levels(group_info()$Group)), input$tsne_palette)) + theme_sci() + ggplot2::labs(x = "t-SNE 1", y = "t-SNE 2"); ggplot2::ggsave(pdf, p, width = wh[1], height = wh[2]); finish("tsne", pdf, csv, input$tsne_export_csv, standard_mode_note()) }) })
 
   observeEvent(input$run_volcano, { run_analysis("volcano", "Volcano plot", { req(rv$data); d <- analysis_dir("volcano"); wh <- pts("volcano"); pdf <- file.path(d, paste0("volcano_", input$volcano_b, "_vs_", input$volcano_a, ".pdf")); csv <- file.path(d, paste0("volcano_", input$volcano_b, "_vs_", input$volcano_a, ".csv")); run_volcano(data_for_analysis()$quantity, group_info(), input$volcano_a, input$volcano_b, pdf, csv, input$log2fc, input$adj_p_cutoff, input$raw_p_cutoff, input$volcano_fc_method, input$volcano_test_method, input$volcano_sig_metric, wh[1], wh[2]); finish("volcano", pdf, csv, input$volcano_export_csv, standard_mode_note()) }) })
+  observeEvent(input$run_da2, {
+    rv$da2_result <- NULL
+    rv$da2_snapshot <- NULL
+    rv$da2_stale <- FALSE
+    run_analysis("da2", "Differential Analysis 2.0", {
+      req(rv$data)
+      design <- da2_current_design()
+      if (!isTRUE(design$valid)) stop("T4 design validation failed: ", design$failure_reason)
+      bundle <- da2_current_contrast_bundle()
+      if (!isTRUE(bundle$valid) || !length(bundle$contrasts)) stop("T4 contrast validation failed: ", bundle$message %||% "At least one valid contrast is required.")
+      if (isTRUE(input$da2_subject_adjust) && !isTRUE(da2_subject_available())) stop("Adjust for Subject is unavailable because no Subject metadata are present; no unadjusted fallback was used.")
+      engine <- da2_engine()
+      normalization <- da2_proda_normalization()
+      if (identical(engine, "proDA")) {
+        runtime_status <- proda_validated_runtime_status()
+        if (!isTRUE(runtime_status$available) || !isTRUE(runtime_status$compatible)) stop(runtime_status$message)
+      }
+      scale <- input$da2_scale %||% "raw_linear"
+      zero_mode <- if (is_standard_matrix_data(rv$data)) rv$data$missingness_mode else "source_defined"
+      prepared <- if (identical(engine, "proDA")) {
+        proda_prepare_da_input(rv$data, sample_metadata(), selected_sample_ids = design$included_sample_ids,
+                               scale = scale, zero_mode = zero_mode,
+                               min_valid_fraction = input$da2_min_valid_fraction %||% 0,
+                               normalization = normalization)
+      } else {
+        prepare_da_input(rv$data, sample_metadata(), selected_sample_ids = design$included_sample_ids,
+                         scale = scale, zero_mode = zero_mode,
+                         min_valid_fraction = input$da2_min_valid_fraction %||% 0,
+                         normalization = "none")
+      }
+      prepared$meta <- rv$data$meta
+      run_id <- paste0("DA2_", if (identical(engine, "proDA")) "proDA_" else "",
+                       format(Sys.time(), "%Y%m%d_%H%M%S"), "_", sprintf("%06d", sample.int(999999, 1L)))
+      result <- if (identical(engine, "proDA")) {
+        fit_da_proda(prepared, design, bundle$contrasts, run_id = run_id,
+                     effect_cutoff = input$da2_effect_cutoff %||% 1,
+                     q_cutoff = input$da2_q_cutoff %||% 0.05)
+      } else {
+        fit_da_limma(prepared, design, bundle$contrasts, run_id = run_id,
+                     effect_cutoff = input$da2_effect_cutoff %||% 1,
+                     q_cutoff = input$da2_q_cutoff %||% 0.05)
+      }
+      run_dir <- file.path(analysis_dir("da2"), run_id)
+      result$run$Engine <- engine
+      result$run$ReferenceGroup <- da2_reference_group()
+      result$run$ContrastMode <- input$da2_contrast_mode %||% "reference_vs_others"
+      result$run$InputScale <- scale
+      result$run$Normalization <- normalization
+      result$run$SubjectAdjustment <- isTRUE(input$da2_subject_adjust)
+      result$run$OutputDirectory <- normalizePath(run_dir, winslash = "/", mustWork = FALSE)
+      result$input_provenance$run_snapshot <- list(dataset_token = rv$da2_dataset_token, selected_groups = design$group_order,
+                                                    reference_group = da2_reference_group(), contrast_mode = result$run$ContrastMode,
+                                                    subject_adjustment = isTRUE(input$da2_subject_adjust), method = engine,
+                                                    normalization = normalization,
+                                                    thresholds = list(effect_cutoff = input$da2_effect_cutoff, q_cutoff = input$da2_q_cutoff, raw_p_cutoff = input$da2_raw_p_cutoff))
+      selected_id <- as.character(input$da2_result_contrast %||% bundle$contrasts[[1L]]$ContrastID)
+      exports <- da2_write_result_exports(result, run_dir, selected_id, sig_metric = input$da2_sig_metric %||% "adj_p",
+                                          effect_cutoff = input$da2_effect_cutoff %||% 1, q_cutoff = input$da2_q_cutoff %||% 0.05,
+                                          raw_p_cutoff = input$da2_raw_p_cutoff %||% 0.05,
+                                          width = pts("da2")[[1L]], height = pts("da2")[[2L]], export_csv = isTRUE(input$da2_export_csv),
+                                          include_overall = isTRUE(input$da2_request_overall))
+      rv$da2_result <- result
+      rv$da2_selected_contrast <- exports$selected_contrast_id
+      rv$da2_snapshot <- da2_snapshot_state(rv$da2_dataset_token, rv$data, sample_metadata(), design$group_order,
+                                            da2_reference_group(), bundle$contrasts, isTRUE(input$da2_subject_adjust), scale,
+                                            input$da2_min_valid_fraction %||% 0, method = engine,
+                                            normalization = normalization)
+      rv$da2_stale <- FALSE
+      transform_note <- result$input_provenance$transformation %||% result$input_provenance$transform %||% result$input_provenance$output_scale
+      note <- paste0("RunID: ", run_id, "\nEngine: ", engine, "; ", if (isTRUE(input$da2_subject_adjust)) "Subject-adjusted fixed effects" else "Unpaired group means", "; scale/transform: ", transform_note, "; normalization: ", normalization, "; BH is within each contrast.")
+      finish("da2", exports$pdf, exports$csv, isTRUE(input$da2_export_csv), note)
+    })
+  })
+  observeEvent(input$da2_export_selected, {
+    req(rv$da2_result)
+    if (isTRUE(rv$da2_stale)) {
+      showNotification("The DA 2.0 result is stale; rerun before exporting.", type = "error", duration = 8)
+      return()
+    }
+    tryCatch({
+      id <- as.character(input$da2_result_contrast %||% rv$da2_selected_contrast)
+      run_dir <- rv$da2_result$run$OutputDirectory
+      pdf <- file.path(run_dir, paste0(da2_result_export_prefix(rv$da2_result), id, "_volcano.pdf"))
+      ggplot2::ggsave(pdf, da2_volcano_plot(rv$da2_result, id, input$da2_sig_metric %||% "adj_p", input$da2_effect_cutoff %||% 1, input$da2_q_cutoff %||% 0.05, input$da2_raw_p_cutoff %||% 0.05, "npg"), width = pts("da2")[[1L]], height = pts("da2")[[2L]])
+      old_pngs <- rv$preview_files[["da2"]]
+      if (!is.null(old_pngs)) unlink(existing_files(old_pngs), force = TRUE)
+      png <- preview_file_or_null(preview_pdf(pdf))
+      rv$preview_files[["da2"]] <- if (!is.null(png)) png else character()
+      rv$preview_index[["da2"]] <- 1L
+      rv$preview[["da2"]] <- png
+      rv$preview_token[["da2"]] <- as.numeric(Sys.time())
+      rv$status[["da2"]] <- paste0("RunID ", rv$da2_result$run$RunID, "; selected contrast ", id, " exported to:\n", normalizePath(pdf, winslash = "/", mustWork = FALSE))
+    }, error = function(e) fail_analysis("da2", "Selected DA 2.0 contrast export", e))
+  }, ignoreInit = TRUE)
+  observeEvent(input$da2_t7_export, {
+    req(rv$da2_result)
+    if (isTRUE(rv$da2_stale)) {
+      showNotification("The DA 2.0 result is stale; rerun before exporting multi-contrast outputs.", type = "error", duration = 8)
+      return()
+    }
+    tryCatch({
+      view <- da2_t7_view()
+      run_dir <- rv$da2_result$run$OutputDirectory
+      exports <- da2_t7_write_exports(
+        rv$da2_result, run_dir, contrast_ids = view$contrast_ids,
+        selection_mode = input$da2_t7_selection_mode %||% "significant_union",
+        selected_ids = trimws(unlist(strsplit(as.character(input$da2_t7_selected_ids %||% ""), "[,;\\r\\n]+"))),
+        top_n = input$da2_t7_top_n %||% 50,
+        row_cluster = isTRUE(input$da2_t7_row_cluster), col_cluster = isTRUE(input$da2_t7_col_cluster),
+        width = input$da2_t7_width %||% 8, height = input$da2_t7_height %||% 8,
+        export_csv = isTRUE(input$da2_t7_export_csv)
+      )
+      updated_result <- rv$da2_result
+      updated_result$files$t7 <- c(exports$pdf, exports$csv, exports$provenance)
+      rv$da2_result <- updated_result
+      note <- paste0("RunID: ", rv$da2_result$run$RunID, "; selected ", length(view$contrast_ids),
+                     " directed contrast(s); ", exports$heatmap$selection$mode,
+                     "; BH within each contrast; NotTestable effect cells are NA.")
+      finish("da2", exports$pdf, exports$csv, isTRUE(input$da2_t7_export_csv), note)
+    }, error = function(e) fail_analysis("da2", "Multi-contrast export", e))
+  }, ignoreInit = TRUE)
   observeEvent(input$run_exprhm, { run_analysis("exprhm", "Expression heatmap", { req(rv$data); d <- analysis_dir("exprhm"); wh <- pts("exprhm"); pdf <- file.path(d, "expression_heatmap.pdf"); csv <- file.path(d, "expression_heatmap_values.csv"); plot_expression_heatmap(data_for_analysis()$quantity, group_info(), pdf, csv, input$hm_top, input$hm_row_cluster, input$hm_col_cluster, input$hm_row_k, input$hm_col_k, input$hm_row_hclust_k, input$hm_col_hclust_k, input$hm_color_scheme, heatmap_annotation_colors("hm", "group", levels(group_info()$Group)), heatmap_annotation_colors("hm", "cluster", heatmap_cluster_labels("hm")), heatmap_row_labels(input$hm_row_labels), max(wh[1], 3), max(wh[2], 3)); finish("exprhm", pdf, list.files(d, pattern = "\\.csv$", full.names = TRUE), input$exprhm_export_csv, standard_mode_note()) }) })
 
   observeEvent(input$run_rf, { run_analysis("rf", "Random forest feature selection", { req(rv$data); d <- analysis_dir("rf"); wh <- pts("rf"); top <- run_random_forest_selection(data_for_analysis()$quantity, group_info(), d, input$rf_top, input$rf_ntree, input$rf_seed, input$rf_split_mode, input$rf_train_prop, input$rf_mtry, isTRUE(input$rf_small_sample)); rv$rf_features <- top; ml_results <- rv$ml_results; ml_results$rf <- top; rv$ml_results <- ml_results; imp <- data.table::fread(file.path(d, "random_forest_importance.csv"), data.table = FALSE); plot_df <- head(imp, input$rf_top); plot_df$ProteinID <- factor(plot_df$ProteinID, levels = rev(plot_df$ProteinID)); pdf <- file.path(d, "random_forest_top_importance.pdf"); csvs <- list.files(d, pattern = "\\.csv$", full.names = TRUE); p <- ggplot2::ggplot(plot_df, ggplot2::aes(ProteinID, RFImportance, fill = RFImportance)) + ggplot2::geom_col() + ggplot2::coord_flip() + ggplot2::scale_fill_gradient(low = "#DCEAF7", high = sci_palette(1, input$rf_palette)) + theme_sci() + ggplot2::labs(x = NULL, y = "MeanDecreaseGini"); ggplot2::ggsave(pdf, p, width = wh[1], height = max(wh[2], 4)); finish("rf", pdf, csvs, input$rf_export_csv, standard_mode_note()) }) })
@@ -962,8 +1823,11 @@ server <- function(input, output, session) {
   }
   observeEvent(input$run_feature_umap, { run_analysis("feature_umap", "Feature UMAP", { req(rv$data); d <- analysis_dir("feature_umap"); wh <- pts("feature_umap"); feats <- get_ml_features(input$feature_umap_source, input$feature_top_umap); feats <- intersect(feats, rownames(data_for_analysis()$quantity)); if (length(feats) < 2) stop("Feature UMAP requires at least two selected proteins present in the current quantity matrix."); used <- preprocess_expr(data_for_analysis()$quantity[feats, , drop = FALSE], TRUE, input$feature_umap_min_valid); if (nrow(used) < 2) stop("Feature UMAP requires at least two selected proteins after preprocessing."); sample_matrix <- t(used); res <- run_umap_core(sample_matrix, input$feature_umap_neighbors, input$feature_umap_min_dist, seed = 123); df <- res$coordinates |> left_join(group_info(), by = "Sample"); pdf <- file.path(d, "feature_UMAP.pdf"); csv <- file.path(d, "feature_UMAP_coordinates.csv"); source_csv <- file.path(d, "feature_UMAP_selected_proteins.csv"); if (input$feature_umap_export_csv) { data.table::fwrite(df, csv); data.table::fwrite(data.frame(ProteinID = rownames(used), Source = input$feature_umap_source), source_csv) }; p <- ggplot2::ggplot(df, ggplot2::aes(UMAP1, UMAP2, color = Group)) + ggplot2::geom_point(size = 2.4) + ggplot2::scale_color_manual(values = sci_palette(length(levels(group_info()$Group)), input$feature_umap_palette)) + theme_sci(); ggplot2::ggsave(pdf, p, width = wh[1], height = wh[2]); finish("feature_umap", pdf, c(csv, source_csv), input$feature_umap_export_csv, standard_mode_note()) }) })
   observeEvent(input$run_feature_hm, { run_analysis("feature_hm", "ML selected expression heatmap", { req(rv$data); d <- analysis_dir("feature_hm"); wh <- pts("feature_hm"); feats <- get_ml_features(input$feature_hm_source, input$feature_top_hm); feats <- intersect(feats, rownames(data_for_analysis()$quantity)); if (length(feats) < 2) stop("Feature heatmap requires at least two selected proteins present in the current quantity matrix."); pdf <- file.path(d, "feature_heatmap.pdf"); csv <- file.path(d, "feature_heatmap_values.csv"); source_csv <- file.path(d, "feature_heatmap_selected_proteins.csv"); data.table::fwrite(data.frame(ProteinID = feats, Source = input$feature_hm_source), source_csv); plot_expression_heatmap(data_for_analysis()$quantity[feats, , drop = FALSE], group_info(), pdf, csv, input$feature_top_hm, input$feature_hm_row_cluster, input$feature_hm_col_cluster, input$feature_hm_row_k, input$feature_hm_col_k, input$feature_hm_row_hclust_k, input$feature_hm_col_hclust_k, input$feature_hm_color_scheme, heatmap_annotation_colors("feature_hm", "group", levels(group_info()$Group)), heatmap_annotation_colors("feature_hm", "cluster", heatmap_cluster_labels("feature_hm")), heatmap_row_labels(input$feature_hm_row_labels), max(wh[1], 3), max(wh[2], 3)); finish("feature_hm", pdf, list.files(d, pattern = "\\.csv$", full.names = TRUE), input$feature_hm_export_csv, standard_mode_note()) }) })
-  observeEvent(input$run_sling, { run_analysis("sling", "Slingshot", { req(rv$data); d <- analysis_dir("sling"); wh <- pts("sling"); hm_wh <- c(input$sling_heatmap_w_pt / 72, input$sling_heatmap_h_pt / 72); run_slingshot_pseudotime(data_for_analysis()$quantity, group_info(), d, input$sling_reduction, input$sling_start, input$sling_end, wh[1], wh[2], input$sling_palette, top_n = input$sling_top, heatmap_width = hm_wh[1], heatmap_height = hm_wh[2]); sling_pdfs <- file.path(d, c("slingshot_pseudotime_trajectory.pdf", "UMAP_by_stage.pdf", "UMAP_by_pseudotime.pdf", "Top_pseudotime_proteins_heatmap.pdf")); sling_csvs <- file.path(d, c("slingshot_input_PCA_coordinates.csv", "slingshot_input_UMAP_coordinates.csv", "slingshot_pseudotime_by_sample.csv", "slingshot_sample_pseudotime.csv", "slingshot_group_clusters.csv", "slingshot_lineages.txt", "pseudotime_associated_proteins_spearman.csv")); finish("sling", sling_pdfs[file.exists(sling_pdfs)], sling_csvs[file.exists(sling_csvs)], input$sling_export_csv, paste(c(standard_mode_note(), "Outputs are under the selected output directory / sling."), collapse = "\n")) }) })
+  observeEvent(input$run_sling, { run_analysis("sling", "Slingshot", { req(rv$data); d <- analysis_dir("sling"); wh <- pts("sling"); hm_wh <- c(input$sling_heatmap_w_pt / 72, input$sling_heatmap_h_pt / 72); run_slingshot_pseudotime(data_for_analysis()$quantity, group_info(), d, input$sling_reduction, input$sling_start, input$sling_end, wh[1], wh[2], input$sling_palette, top_n = input$sling_top, heatmap_width = hm_wh[1], heatmap_height = hm_wh[2]); sling_pdfs <- file.path(d, c("slingshot_pseudotime_trajectory.pdf", "UMAP_by_stage.pdf", "UMAP_by_pseudotime.pdf", "Top_pseudotime_proteins_heatmap.pdf")); sling_csvs <- file.path(d, c("slingshot_input_PCA_coordinates.csv", "slingshot_input_UMAP_coordinates.csv", "slingshot_pseudotime_by_sample.csv", "slingshot_sample_pseudotime.csv", "slingshot_group_clusters.csv", "slingshot_lineages.txt", "pseudotime_associated_proteins_spearman.csv")); finish("sling", existing_files(sling_pdfs), existing_files(sling_csvs), input$sling_export_csv, paste(c(standard_mode_note(), "Outputs are under the selected output directory / sling."), collapse = "\n")) }) })
 
+  for (name in c("da2_volcano_plot", "da2_t7_count_plot", "da2_t7_heatmap", "explorer_resolution_table", "explorer_selected_table", "explorer_pair_table", "explorer_missingness_table", paste0(ids, "_preview_ui"), paste0(qc_preview_ids, "_ui"))) {
+    outputOptions(output, name, suspendWhenHidden = TRUE)
+  }
   output$outdir_text <- renderText(outdir())
   output$file_table <- renderDT({ dir.create(outdir(), recursive = TRUE, showWarnings = FALSE); files <- list.files(outdir(), recursive = TRUE, full.names = FALSE); info <- file.info(file.path(outdir(), files)); datatable(data.frame(File = files, SizeKB = round(info$size / 1024, 1), Modified = info$mtime), options = list(pageLength = 12)) })
 }

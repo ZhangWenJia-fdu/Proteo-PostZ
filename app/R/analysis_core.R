@@ -9,9 +9,9 @@ core_dir <- if (file.exists(file.path("R", "dependencies.R"))) {
   dirname(normalizePath(sys.frame(1)$ofile %||% "R/analysis_core.R", winslash = "/", mustWork = FALSE))
 }
 source_order <- c(
-  "dependencies.R", "import_io.R", "qualitative_analysis.R", "preprocessing.R",
-  "quantitative_qc.R", "quantitative_analysis.R", "dimension_reduction.R",
-  "differential_analysis.R", "heatmap_analysis.R", "ml_analysis.R",
+  "dependencies.R", "import_io.R", "qualitative_analysis.R", "preprocessing.R", "sample_design.R",
+  "protein_explorer.R", "quantitative_qc.R", "quantitative_analysis.R", "dimension_reduction.R",
+  "differential_model.R", "differential_proda.R", "differential_analysis.R", "differential_multicontrast.R", "heatmap_analysis.R", "ml_analysis.R",
   "annotation.R", "trajectory_analysis.R"
 )
 invisible(lapply(source_order, function(f) source(file.path(core_dir, f), encoding = "UTF-8")))

@@ -24,6 +24,13 @@ first_present_col <- function(dat, candidates) {
   if (length(hit) > 0) hit[[1]] else NA_character_
 }
 
+source_field_values <- function(raw, column, keep) {
+  if (is.null(column) || length(column) != 1L || is.na(column) || !column %in% colnames(raw)) {
+    return(rep(NA_character_, sum(keep)))
+  }
+  as.character(raw[[column]][keep])
+}
+
 diann_annotation_columns <- function() {
   c(
     "Protein.Group", "Protein.Ids", "Protein.Names", "Genes", "First.Protein.Description",
@@ -258,7 +265,7 @@ read_standard_matrix <- function(file, missingness_mode = NULL) {
     Value = sum(rowSums(!is.na(analysis_quant_matrix)) > 0),
     stringsAsFactors = FALSE
   )
-  meta <- data.frame(RowID = features, AnalysisID = features, FeatureID = features, stringsAsFactors = FALSE)
+  meta <- data.frame(RowID = features, AnalysisID = features, FeatureID = features, SourceRowID = features, stringsAsFactors = FALSE)
 
   list(
     input_source = "standard_matrix",
@@ -394,7 +401,15 @@ extract_protein_data <- function(file, software = c("DIANN", "Spectronaut"), dia
   }
 
   keep <- !is.na(row_values) & row_values != ""
-  meta <- data.frame(RowID = row_values[keep], ProteinName = protein_values[keep], GeneName = gene_values[keep], Accession = accession_values[keep], stringsAsFactors = FALSE)
+  source_row_id <- seq_len(nrow(raw))
+  meta <- data.frame(
+    RowID = row_values[keep], ProteinName = protein_values[keep], GeneName = gene_values[keep], Accession = accession_values[keep],
+    SourceRowID = as.character(source_row_id[keep]),
+    SourceProteinGroup = source_field_values(raw, if (software == "DIANN") "Protein.Group" else "PG.ProteinGroups", keep),
+    SourceAccessions = source_field_values(raw, if (software == "DIANN") "Protein.Ids" else "PG.ProteinAccessions", keep),
+    SourceGenes = source_field_values(raw, if (software == "DIANN") "Genes" else "PG.Genes", keep),
+    stringsAsFactors = FALSE
+  )
   quantity <- qmat[keep, , drop = FALSE]
   ident <- ident_mat[keep, , drop = FALSE]
   if (!is.null(ibaq_mat)) ibaq_mat <- ibaq_mat[keep, , drop = FALSE]
@@ -531,6 +546,10 @@ extract_maxquant_protein_data <- function(file, row_id = c("protein_name", "gene
     MajorityProteinIDs = if ("Majority protein IDs" %in% colnames(raw)) raw[["Majority protein IDs"]][keep] else NA,
     ProteinDescriptions = if (!is.na(description_col)) raw[[description_col]][keep] else NA,
     FastaHeaders = raw[[fasta_col]][keep],
+    SourceRowID = as.character(which(keep_filter)[keep]),
+    SourceProteinGroup = source_field_values(raw, if ("Majority protein IDs" %in% colnames(raw)) "Majority protein IDs" else "Protein IDs", keep),
+    SourceAccessions = source_field_values(raw, "Protein IDs", keep),
+    SourceGenes = source_field_values(raw, gene_col, keep),
     stringsAsFactors = FALSE
   )
   quantity <- qmat[keep, , drop = FALSE]
@@ -603,6 +622,10 @@ extract_fragpipe_protein_data <- function(file, row_id = c("protein_name", "gene
     IdentifierColumn = selected_id_col,
     Protein = if ("Protein" %in% colnames(raw)) raw[["Protein"]][keep] else NA,
     IndistinguishableProteins = if ("Indistinguishable Proteins" %in% colnames(raw)) raw[["Indistinguishable Proteins"]][keep] else NA,
+    SourceRowID = as.character(which(keep)),
+    SourceProteinGroup = source_field_values(raw, if ("Protein" %in% colnames(raw)) "Protein" else "Protein ID", keep),
+    SourceAccessions = source_field_values(raw, "Protein ID", keep),
+    SourceGenes = source_field_values(raw, gene_col, keep),
     stringsAsFactors = FALSE
   )
   quantity <- qmat[keep, , drop = FALSE]
@@ -736,6 +759,10 @@ extract_peaks_protein_data <- function(file, row_id = c("protein_name", "gene_na
     ProteinGroup = if ("Protein Group" %in% colnames(raw)) raw[["Protein Group"]][keep] else NA,
     Top = if ("Top" %in% colnames(raw)) raw[["Top"]][keep] else NA,
     OriginalRowIndex = keep_idx[keep],
+    SourceRowID = as.character(keep_idx[keep]),
+    SourceProteinGroup = source_field_values(raw, "Protein Group", keep),
+    SourceAccessions = source_field_values(raw, accession_col, keep),
+    SourceGenes = source_field_values(raw, gene_col, keep),
     stringsAsFactors = FALSE
   )
   quantity <- qmat[keep, , drop = FALSE]
@@ -805,6 +832,10 @@ extract_dda_protein_data <- function(file, software = c("fragpipe", "proteome_di
     Accession = accession_values[keep],
     SourceFormat = software,
     IdentifierColumn = selected_id_col,
+    SourceRowID = as.character(which(keep)),
+    SourceProteinGroup = source_field_values(raw, if ("Master Protein Accessions" %in% colnames(raw)) "Master Protein Accessions" else accession_col, keep),
+    SourceAccessions = source_field_values(raw, accession_col, keep),
+    SourceGenes = source_field_values(raw, gene_col, keep),
     stringsAsFactors = FALSE
   )
   quantity <- qmat[keep, , drop = FALSE]

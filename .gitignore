@@ -59,9 +59,3 @@ analysis_summary.html
 *.csv
 *.tsv
 !app/annotations/*.csv
-
-# Local development handoff (kept outside GitHub)
-docs/codex_handoff_current.md
-
-# Per-machine development configuration
-config.local.ps1

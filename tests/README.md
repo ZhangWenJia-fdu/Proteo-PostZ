@@ -6,7 +6,7 @@ Run the reusable, version-independent synthetic regression suite from the reposi
 Rscript tests/run_all_regression.R
 ```
 
-The suite creates canonical synthetic fixtures in `tempdir()` and does not require files from `F:\test`, network access, `renv::restore()`, or a packaged runtime. It covers supported importer shapes, Standard matrix zero semantics, quantitative QC, preprocessing and dimension reduction, core analysis outputs, offline annotation, ML paths, and trajectory safeguards. Optional analyses are reported as `SKIP` when their package is unavailable; required failures return a non-zero exit status.
+The suite creates canonical synthetic fixtures in `tempdir()` and does not require files from a developer-local external test directory, network access, `renv::restore()`, or a packaged runtime. It covers supported importer shapes, Standard matrix zero semantics, quantitative QC, preprocessing and dimension reduction, core analysis outputs, offline annotation, ML paths, and trajectory safeguards. Optional analyses are reported as `SKIP` when their package is unavailable; required failures return a non-zero exit status.
 
 Generated PDFs and CSVs are temporary by default. Set `PROTEOPOSTZ_KEEP_TEST_ARTIFACTS=1` to retain them for inspection. The suite checks output existence, schemas, dimensions, finite values, and deterministic results; it is not a replacement for manual Shiny visual checks or real-data validation. Existing legacy regression scripts remain separate and may use their configured real test inputs.
 

@@ -1,10 +1,61 @@
 # Reusable Shiny UI helpers and analysis-card layout
+
+is_valid_preview_file <- function(path) {
+  if (!is.character(path) || length(path) != 1L || is.na(path) || !nzchar(path)) return(FALSE)
+  isTRUE(file.exists(path)) && !isTRUE(dir.exists(path))
+}
+
+preview_file_or_null <- function(path) {
+  if (is_valid_preview_file(path)) path else NULL
+}
+
+existing_files <- function(paths) {
+  if (!is.character(paths) || !length(paths)) return(character())
+  paths <- paths[!is.na(paths) & nzchar(paths)]
+  if (!length(paths)) return(character())
+  paths[vapply(paths, is_valid_preview_file, logical(1))]
+}
+empty_preview <- function(message, extra_class = character()) {
+  classes <- c("preview-wrap", "preview-empty", extra_class)
+  div(class = paste(classes[nzchar(classes)], collapse = " "), message)
+}
+output_summary_box <- function(content) {
+  div(class = "output-summary",
+    div(class = "output-summary-title", "Output summary"),
+    content
+  )
+}
+output_summary_content <- function(summary = NULL) {
+  if (!is.list(summary)) return(div(class = "inline-status", "No output generated yet."))
+  output_dir <- as.character(summary$output_dir %||% "")
+  output_dir <- if (length(output_dir) == 1L && !is.na(output_dir) && nzchar(output_dir)) normalizePath(output_dir, winslash = "/", mustWork = FALSE) else "(unavailable)"
+  compact_files <- function(paths, empty = "None generated", limit = 8L) {
+    paths <- existing_files(paths)
+    if (!length(paths)) return(empty)
+    names <- basename(paths)
+    shown <- paste(head(names, limit), collapse = ", ")
+    if (length(names) > limit) paste0(shown, " + ", length(names) - limit, " more") else shown
+  }
+  row <- function(label, value) div(class = "output-summary-row", span(class = "output-summary-label", label), span(class = "output-summary-value", value %||% "(unavailable)"))
+  pdfs <- existing_files(summary$pdfs %||% character())
+  csvs <- existing_files(summary$csvs %||% character())
+  metadata <- existing_files(summary$metadata %||% character())
+  rows <- list()
+  if (!is.null(summary$run_id) && length(summary$run_id) && nzchar(as.character(summary$run_id))) rows <- c(rows, list(row("RunID", summary$run_id)))
+  if (!is.null(summary$engine) && length(summary$engine) && nzchar(as.character(summary$engine))) rows <- c(rows, list(row("Engine", summary$engine)))
+  rows <- c(rows,
+    list(row("Output directory", output_dir)),
+    list(row(summary$pdf_label %||% "PDF", if (length(pdfs)) paste0(length(pdfs), " file(s): ", compact_files(pdfs)) else "None generated")),
+    list(row(summary$csv_label %||% "CSV", if (length(csvs)) paste0(length(csvs), " file(s): ", compact_files(csvs)) else "None generated")),
+    list(row(summary$metadata_label %||% "Provenance / summary", compact_files(metadata, empty = "None detected", limit = 6L)))
+  )
+  do.call(tagList, rows)
+}
 size_inputs <- function(prefix, width_pt = default_plot_width_pt, height_pt = default_plot_height_pt, show_note = TRUE) {
   controls <- tagList(
     numericInput(paste0(prefix, "_w_pt"), "PDF width (pt)", value = width_pt, min = 100),
     numericInput(paste0(prefix, "_h_pt"), "PDF height (pt)", value = height_pt, min = 100)
   )
-  if (isTRUE(show_note)) controls <- tagList(controls, div(class = "small-note", "Vector PDF uses points: 250 pt = 3.47 in. Default text: axis title 12 pt, tick labels 8 pt, legend/title 8 pt."))
   controls
 }
 
@@ -111,11 +162,22 @@ analysis_card <- function(id, title, controls) {
     layout_columns(col_widths = c(4, 8),
       div(class = "analysis-controls", controls, div(class = "control-actions", actionButton(paste0("reset_", id), "Restore defaults", class = "btn-outline-secondary btn-sm"))),
       div(class = "analysis-results",
-        div(class = "preview-wrap", imageOutput(paste0(id, "_preview"), height = "auto")),
+        uiOutput(paste0(id, "_preview_ui")),
         uiOutput(paste0(id, "_preview_controls")),
         br(),
-        verbatimTextOutput(paste0(id, "_status"))
+        output_summary_box(uiOutput(paste0(id, "_output_summary")))
       )
+    )
+  )
+}
+
+da2_card <- function(left_controls, right_results) {
+  card(class = "analysis-card da2-card", full_screen = TRUE,
+    card_header("Differential Analysis 2.0"),
+    layout_columns(col_widths = c(5, 7),
+      div(class = "analysis-controls da2-controls", left_controls,
+        div(class = "control-actions", actionButton("reset_da2", "Restore defaults", class = "btn-outline-secondary btn-sm"))),
+      div(class = "analysis-results da2-results", right_results, output_summary_box(uiOutput("da2_output_summary")))
     )
   )
 }
@@ -127,14 +189,14 @@ quantitative_qc_card <- function(controls) {
         div(class = "control-actions", actionButton("reset_qc", "Restore defaults", class = "btn-outline-secondary btn-sm"))),
       div(class = "analysis-results",
         navset_tab(
-          nav_panel("Sample missingness", div(class = "preview-wrap", imageOutput("qc_sample_missingness_preview", height = "auto"))),
-          nav_panel("Protein missingness", div(class = "preview-wrap", imageOutput("qc_protein_missingness_preview", height = "auto"))),
-          nav_panel("Missingness heatmap", div(class = "preview-wrap", imageOutput("qc_missingness_heatmap_preview", height = "auto"))),
-          nav_panel("Missingness vs abundance", div(class = "preview-wrap", imageOutput("qc_missingness_abundance_preview", height = "auto"))),
-          nav_panel("Sample abundance", div(class = "preview-wrap", imageOutput("qc_sample_abundance_preview", height = "auto")))
+          nav_panel("Sample missingness", uiOutput("qc_sample_missingness_preview_ui")),
+          nav_panel("Protein missingness", uiOutput("qc_protein_missingness_preview_ui")),
+          nav_panel("Missingness heatmap", uiOutput("qc_missingness_heatmap_preview_ui")),
+          nav_panel("Missingness vs abundance", uiOutput("qc_missingness_abundance_preview_ui")),
+          nav_panel("Sample abundance", uiOutput("qc_sample_abundance_preview_ui"))
         ),
         br(),
-        verbatimTextOutput("qc_status")
+        output_summary_box(uiOutput("qc_output_summary"))
       )
     )
   )
