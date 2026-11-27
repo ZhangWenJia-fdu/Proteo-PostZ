@@ -28,6 +28,18 @@ descriptions, or other advertising that mentions t-SNE features using Rtsne.
 
 > This product includes software developed by the Delft University of Technology.
 
+## Generated R package path metadata
+
+The V2.2.1 Windows distribution uses relative paths in selected generated R
+help indexes, help source references, and package namespace build-path records.
+These packaging modifications were made on 2026-11-27 for BiocGenerics 0.54.1,
+GenomeInfoDb 1.44.3, GenomeInfoDbData 1.2.14, HSMMSingleCell 1.28.0,
+lintr 3.3.0-1, Rdpack 2.6.4, selectr 0.5-0, slingshot 2.16.0,
+SQUAREM 2026.1, and tinytex 0.58. Help content, line references, alias entries,
+package code, package versions, and upstream copyright and license notices
+are preserved. The [source availability guide](SOURCE_AVAILABILITY.md) points
+to the corresponding source materials and generation notes.
+
 ## Browser resources
 
 - **bootstrap-datepicker 1.10.0** is distributed under the

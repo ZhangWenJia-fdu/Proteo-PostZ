@@ -12,8 +12,11 @@ Setup requires a machine-wide Microsoft WebView2 Evergreen Runtime x64 (version 
 
 See [V2.2.1 release notes](RELEASE_NOTES_v2.2.1.md), the
 [English guide](docs/README_ProteoPostZ_v2.2.1_English.txt),
-[Chinese guide](docs/README_ProteoPostZ_v2.2.1_中文说明.txt),
-[Windows downloads for V2.2.1](https://github.com/ZhangWenJia-fdu/Proteo-PostZ/releases/tag/v2.2.1).
+[Chinese guide](docs/README_ProteoPostZ_v2.2.1_中文说明.txt).
+
+**Latest release** · [ProteoPostZ V2.2.1](https://github.com/ZhangWenJia-fdu/Proteo-PostZ/releases/tag/v2.2.1) ·
+[Windows x64 installer ZIP](https://github.com/ZhangWenJia-fdu/Proteo-PostZ/releases/download/v2.2.1/ProteoPostZ_v2.2.1_windows_x64_release.zip) ·
+[SHA256 checksums](https://github.com/ZhangWenJia-fdu/Proteo-PostZ/releases/download/v2.2.1/SHA256SUMS.txt).
 
 Developer and maintainer: **Wenjia Zhang**. ProteoPostZ is an independent personal
 software project, freely available for proteomics data analysis. Copyright © 2026
@@ -225,7 +228,8 @@ Normal application use is offline.
 
 ### ProteoPostZ Formal
 
-- ProteoPostZ V2.2.0
+- [ProteoPostZ V2.2.1](https://github.com/ZhangWenJia-fdu/Proteo-PostZ/releases/tag/v2.2.1)
+- [ProteoPostZ V2.2.0](https://github.com/ZhangWenJia-fdu/Proteo-PostZ/releases/tag/v2.2.0)
 - [ProteoPostZ Formal Release V2.1.0](https://github.com/ZhangWenJia-fdu/Proteo-PostZ/releases/tag/v2.1.0)
 - [ProteoPostZ Formal Release V2.0.3](https://github.com/ZhangWenJia-fdu/Proteo-PostZ/releases/tag/v2.0.3)
 - [ProteoPostZ Formal Release V2.0.2](https://github.com/ZhangWenJia-fdu/Proteo-PostZ/releases/tag/v2.0.2)

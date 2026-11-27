@@ -9,8 +9,9 @@ together, without an additional charge.
   and test code. See the [software licenses](SOFTWARE_LICENSE.md).
 - [Third-party source and build materials](https://github.com/ZhangWenJia-fdu/Proteo-PostZ/releases/download/v2.2.1/ProteoPostZ_v2.2.1_third-party-source.zip)
   include the indexed dependency sources, Windows build and relink instructions,
-  and the bootstrap-datepicker modification notice patch. See
-  SOURCE_INDEX.tsv, PAYLOAD_SOURCE_MAP.tsv and RELINK_MATERIALS.md inside the ZIP.
+  the bootstrap-datepicker notice patch, and the R path metadata generation notes
+  used for the Windows distribution. See SOURCE_INDEX.tsv, PAYLOAD_SOURCE_MAP.tsv,
+  RELINK_MATERIALS.md, and `build/release-notices/` inside the ZIP.
 - The [build and dependency guide](https://github.com/ZhangWenJia-fdu/Proteo-PostZ/blob/v2.2.1/DEPENDENCIES_v2.2.1.md)
   describes how to obtain and verify the fixed Windows runtime separately.
   See the [R package inventory](R_PACKAGE_LICENSE_INVENTORY.tsv) and
