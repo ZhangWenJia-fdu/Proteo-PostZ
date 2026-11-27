@@ -11,6 +11,11 @@ package/
 *.msi
 *.dll
 *.pdb
+/desktop/**/bin/
+/desktop/**/obj/
+/desktop/publish/
+/tests/desktop/bin/
+/tests/desktop/obj/
 
 # Generated analysis outputs and previews
 outputs/
@@ -59,3 +64,5 @@ analysis_summary.html
 *.csv
 *.tsv
 !app/annotations/*.csv
+!docs/R_PACKAGE_LICENSE_INVENTORY.tsv
+!release-manifests/portable-r-4.5.1-v2.2.0-sha256.csv

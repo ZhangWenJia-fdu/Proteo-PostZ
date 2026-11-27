@@ -1,0 +1,3 @@
+# Keep distributed license and patch bytes intact in source archives and checkouts.
+docs/licenses/** -text
+installer/third-party-notices/* -text

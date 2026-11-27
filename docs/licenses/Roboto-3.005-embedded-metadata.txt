@@ -1,0 +1,5 @@
+payload	embedded_name	font_version	copyright	license	sha256
+portable/Rlibs/DT/htmlwidgets/lib/datatables-extensions/Buttons/js/vfs_fonts.js	Roboto-Italic.ttf	Version 3.005; 2022	Copyright 2011 Google Inc. All Rights Reserved.	Apache-2.0	0a571abea19be301a8bd851f8f70aad448e813f006b01d0c5583e419c9640b85
+portable/Rlibs/DT/htmlwidgets/lib/datatables-extensions/Buttons/js/vfs_fonts.js	Roboto-Medium.ttf	Version 3.005; 2022	Copyright 2011 Google Inc. All Rights Reserved.	Apache-2.0	edccc7f374e3ac6b30b1a4a3ddd1d8d1e53bdfea153d449c4df375be7225bd3d
+portable/Rlibs/DT/htmlwidgets/lib/datatables-extensions/Buttons/js/vfs_fonts.js	Roboto-MediumItalic.ttf	Version 3.005; 2022	Copyright 2011 Google Inc. All Rights Reserved.	Apache-2.0	dff3a6d1d9d825546a80185efe7d82b97ca7e67b0cd476cb5488ee7dbdf309a0
+portable/Rlibs/DT/htmlwidgets/lib/datatables-extensions/Buttons/js/vfs_fonts.js	Roboto-Regular.ttf	Version 3.005; 2022	Copyright 2011 Google Inc. All Rights Reserved.	Apache-2.0	f9ced9ac76e56da8cca1048b21e0c7da83740296a949e1997ae5db04d7b18cec

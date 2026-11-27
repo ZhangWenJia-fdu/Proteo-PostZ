@@ -8,10 +8,11 @@ dependency_manifest <- list(
   cran_runtime = c(
     "data.table", "dplyr", "tidyr", "ggplot2", "pheatmap", "RColorBrewer",
     "VennDiagram", "UpSetR", "ggridges", "uwot", "randomForest", "glmnet",
-    "Peptides", "pdftools", "tibble", "shiny", "bslib", "DT"
+    "Peptides", "pdftools", "tibble", "shiny", "bslib", "DT",
+    "Rtsne", "jsonlite", "pROC"
   ),
   bioconductor_runtime = c(
-    "slingshot", "SingleCellExperiment", "S4Vectors", "limma"
+    "slingshot", "SingleCellExperiment", "S4Vectors", "limma", "proDA"
   ),
   r_base_runtime = c(
     "grid", "grDevices", "graphics", "stats", "utils", "tools"

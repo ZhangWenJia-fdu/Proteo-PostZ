@@ -1,4 +1,4 @@
-# ProteoPostZ Formal V2.2.0
+# ProteoPostZ V2.2.1
 # Developed by Wenjia Zhang
 
 options(shiny.maxRequestSize = 1024^3)
@@ -10,11 +10,29 @@ library(dplyr)
 source(file.path("R", "analysis_core.R"), encoding = "UTF-8")
 source(file.path("R", "reproducibility.R"), encoding = "UTF-8")
 
-app_version <- "V2.2.0"
+app_version <- "V2.2.1"
 app_root <- normalizePath(getwd(), winslash = "/", mustWork = TRUE)
 package_root <- normalizePath(file.path(app_root, ".."), winslash = "/", mustWork = FALSE)
 annotation_dir <- file.path(app_root, "annotations")
-default_output <- file.path(package_root, "outputs")
+desktop_mode <- identical(Sys.getenv("PROTEOPOSTZ_DESKTOP"), "1")
+desktop_output_candidate <- trimws(Sys.getenv("PROTEOPOSTZ_DEFAULT_OUTPUT_DIR", ""))
+default_output <- if (desktop_mode) desktop_output_candidate else file.path(package_root, "outputs")
+default_output_error <- NULL
+if (desktop_mode) {
+  output_ready <- tryCatch({
+    if (!nzchar(default_output)) stop("Windows did not provide a Documents folder path.")
+    dir.create(default_output, recursive = TRUE, showWarnings = FALSE)
+    if (!dir.exists(default_output)) stop("The default Documents output folder could not be created.")
+    probe <- tempfile(".proteopostz-write-check-", tmpdir = default_output)
+    if (!isTRUE(file.create(probe))) stop("The default Documents output folder is not writable.")
+    unlink(probe)
+    TRUE
+  }, error = function(e) conditionMessage(e))
+  if (!isTRUE(output_ready)) {
+    default_output_error <- paste0("The default output folder is unavailable or not writable: ", output_ready, " Choose a writable folder with Browse.")
+    default_output <- ""
+  }
+}
 default_annotation_file <- file.path(annotation_dir, "uniprot_reviewed_human_9606_annotations.csv")
 default_plot_width_pt <- 250
 default_plot_height_pt <- 250
@@ -67,6 +85,10 @@ body, .form-control, .selectize-input, .btn, table { font-family: 'Microsoft YaH
 .input-control-grid > div { min-width: 0; }
 .input-control-grid .form-group { margin-bottom: 0; }
 .input-control-grid .form-control, .input-control-grid .selectize-control { max-width: 100%; }
+.path-browse-row { display: flex; align-items: end; gap: 8px; min-width: 0; }
+.path-browse-input { flex: 1 1 auto; min-width: 0; }
+.path-browse-input .form-group { margin-bottom: 0; }
+.path-browse-row > .btn { flex: 0 0 auto; margin-bottom: 0; min-height: 38px; }
 .brand { padding-top: 10px; margin-top: 12px; border-top: 1px solid #d2d6da; background: transparent; font-style: italic; color: #555; font-size: 13px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 0 18px; }
 .brand > div { min-width: 0; }
 .brand > div:first-child { grid-column: 1 / -1; }
@@ -162,9 +184,16 @@ body, .form-control, .selectize-input, .btn, table { font-family: 'Microsoft YaH
 }
 "
 
+if (desktop_mode) app_css <- paste(
+  app_css,
+  ".navbar-nav { flex-direction: row !important; flex-wrap: wrap; } .brand { display: none !important; }",
+  sep = "\n"
+)
+
 source(file.path("R", "ui_helpers.R"), encoding = "UTF-8", local = TRUE)
 ui <- page_navbar(
   title = paste("ProteoPostZ", app_version),
+  navbar_options = bslib::navbar_options(collapsible = !desktop_mode),
   theme = bs_theme(version = 5, primary = "#155F83", bootswatch = "flatly"),
   header = tags$head(tags$style(HTML(app_css))),
   nav_panel("Input",
@@ -172,7 +201,10 @@ ui <- page_navbar(
       sidebar = sidebar(width = "50%",
         div(class = "sidebar-scroll",
           div(class = "input-control-grid",
-            div(class = "input-control-span-2", textInput("file_path", "Result file path (.csv/.tsv)", value = "")),
+            div(class = "input-control-span-2 path-browse-row",
+              div(class = "path-browse-input", textInput("file_path", "Result file path (.csv/.tsv/.txt)", value = "")),
+              if (desktop_mode) actionButton("native_browse_file", "Browse...", class = "btn-outline-secondary native-browse")
+            ),
             radioButtons("input_family", "Input category", choices = input_family_choices, selected = "dia", inline = FALSE),
             conditionalPanel("input.input_family == 'dia'",
               selectInput("dia_format", "Software format", choices = dia_format_choices, selected = "auto")
@@ -199,7 +231,10 @@ ui <- page_navbar(
           )
         ),
         div(class = "sidebar-fixed",
-          textInput("outdir", "Output directory", value = default_output),
+          div(class = "path-browse-row",
+            div(class = "path-browse-input", textInput("outdir", "Output directory", value = default_output)),
+            if (desktop_mode) actionButton("native_browse_folder", "Browse...", class = "btn-outline-secondary native-browse")
+          ),
           actionButton("load_data", "Load data", class = "btn-primary"),
           div(class = "input-error", textOutput("input_error")),
           div(class = "brand", div("Developed by ", span(class = "developer-name", "Wenjia Zhang")), div(class = "institution-cn", "复旦大学化学系"), div(class = "institution-en", "Department of Chemistry, Fudan University"), div(class = "lab-line", "现代色谱分离分析实验室"), div(class = "lab-line-en", "Modern Chromatography Separation and Analysis"))
@@ -321,11 +356,29 @@ ui <- page_navbar(
   ),
   nav_panel("Exported files", card(card_header("Current output directory"), textOutput("outdir_text"), DTOutput("file_table"))),
   nav_spacer(),
-  nav_item(actionButton("exit_app", "Exit app / 退出程序", class = "btn-danger btn-sm"))
+  nav_item(actionButton("about_app", "About", class = "btn-outline-secondary btn-sm")),
+  if (!desktop_mode) nav_item(actionButton("exit_app", "Exit app / 退出程序", class = "btn-danger btn-sm"))
 )
 
 server <- function(input, output, session) {
-  rv <- reactiveValues(data = NULL, groups = NULL, preview = list(), preview_files = list(), preview_index = list(), preview_token = list(), status = list(), output_summary = list(), rf_features = NULL, ml_results = list(rf = NULL, l1 = NULL, rfl1 = NULL), load_error = NULL, explorer_resolution = protein_explorer_empty_resolution(), explorer_selected = character(), explorer_observations = NULL, explorer_pair_report = NULL, explorer_snapshot = NULL, explorer_stale = FALSE, da2_result = NULL, da2_snapshot = NULL, da2_stale = FALSE, da2_dataset_token = 0L, da2_selected_contrast = NULL)
+  observeEvent(input$about_app, {
+    showModal(modalDialog(
+      title = paste("ProteoPostZ", app_version),
+      tags$p("A desktop application for downstream analysis of proteomics data."),
+      tags$p("Developed and maintained by Wenjia Zhang"),
+      tags$p("An independent personal software project, freely available for proteomics data analysis."),
+      tags$p("Official releases are recommended for analytical consistency and reproducibility."),
+      tags$p("Copyright © 2026 Wenjia Zhang (original portions)."),
+      tags$p(tags$a(href = "https://github.com/ZhangWenJia-fdu/Proteo-PostZ",
+                    "https://github.com/ZhangWenJia-fdu/Proteo-PostZ")),
+      tags$p("Original R/Shiny application: GPL-3.0-or-later. Original C# desktop host: MIT."),
+      tags$p(tags$a(href = "https://github.com/ZhangWenJia-fdu/Proteo-PostZ/releases/tag/v2.2.1", "V2.2.1 downloads and source code")),
+      tags$p("See docs/SOFTWARE_LICENSE.md and docs/THIRD_PARTY_NOTICES.md in the installation directory."),
+      tags$p("Provided as is, without warranty."),
+      easyClose = TRUE, footer = modalButton("Close")
+    ))
+  }, ignoreInit = TRUE)
+  rv <- reactiveValues(data = NULL, groups = NULL, preview = list(), preview_files = list(), preview_index = list(), preview_token = list(), status = list(), output_summary = list(), rf_features = NULL, ml_results = list(rf = NULL, l1 = NULL, rfl1 = NULL), load_error = NULL, outdir_error = default_output_error, explorer_resolution = protein_explorer_empty_resolution(), explorer_selected = character(), explorer_observations = NULL, explorer_pair_report = NULL, explorer_snapshot = NULL, explorer_stale = FALSE, da2_result = NULL, da2_snapshot = NULL, da2_stale = FALSE, da2_dataset_token = 0L, da2_selected_contrast = NULL)
   explorer_index_cache <- reactiveVal(NULL)
   ids <- c("idbar","venn","upset","phys","cor","rank","cv","pca","umap","tsne","volcano","exprhm","rf","l1","rfl1","feature_umap","feature_hm","sling","explorer")
 
@@ -566,8 +619,20 @@ server <- function(input, output, session) {
       stringsAsFactors = FALSE
     )
   }
-  outdir <- reactive({ normalizePath(input$outdir, winslash = "/", mustWork = FALSE) })
-  observe({ dir.create(outdir(), recursive = TRUE, showWarnings = FALSE) })
+  outdir <- reactive({ normalizePath(trimws(input$outdir %||% ""), winslash = "/", mustWork = FALSE) })
+  ensure_output_dir <- function() {
+    path <- trimws(input$outdir %||% "")
+    if (!nzchar(path)) stop("Choose an output directory before loading data or running an analysis.")
+    dir.create(path, recursive = TRUE, showWarnings = FALSE)
+    if (!dir.exists(path)) stop("The output directory could not be created: ", path)
+    probe <- tempfile(".proteopostz-write-check-", tmpdir = path)
+    if (!isTRUE(file.create(probe))) stop("The output directory is not writable: ", path)
+    unlink(probe)
+    normalizePath(path, winslash = "/", mustWork = TRUE)
+  }
+  observeEvent(input$outdir, {
+    rv$outdir_error <- tryCatch({ ensure_output_dir(); NULL }, error = function(e) conditionMessage(e))
+  }, ignoreInit = FALSE)
   pts <- function(prefix) c(input[[paste0(prefix, "_w_pt")]] / 72, input[[paste0(prefix, "_h_pt")]] / 72)
   analysis_dir <- function(id) { d <- file.path(outdir(), id); dir.create(d, recursive = TRUE, showWarnings = FALSE); d }
   reset_common <- function(id, palette = TRUE, export = TRUE, width_pt = default_plot_width_pt, height_pt = default_plot_height_pt) {
@@ -786,6 +851,7 @@ server <- function(input, output, session) {
     rv$status[[id]] <- paste0(label, " running...")
     withProgress(message = paste("Running", label), value = 0.1, {
       tryCatch({
+        ensure_output_dir()
         force(expr)
         incProgress(0.9)
       }, error = function(e) fail_analysis(id, label, e))
@@ -907,6 +973,7 @@ server <- function(input, output, session) {
     clear_loaded_input()
     withProgress(message = "Loading data", value = 0.2, {
       tryCatch({
+        ensure_output_dir()
         source_type <- input$input_family %||% "dia"
         if (source_type == "standard_matrix") {
           mode <- input$standard_zero_mode %||% ""
@@ -1130,7 +1197,10 @@ server <- function(input, output, session) {
     if (nrow(subject_errors)) details <- paste(details, paste(sprintf("%s: %s", subject_errors$Check, subject_errors$Reason), collapse = " "))
     paste(optional_note, details)
   })
-  output$input_error <- renderText({ rv$load_error %||% "" })
+  output$input_error <- renderText({
+    errors <- c(rv$load_error %||% "", rv$outdir_error %||% "")
+    paste(errors[nzchar(errors)], collapse = "\n")
+  })
   output$input_overview_title <- renderUI({
     if (is_standard_matrix_data()) {
       "Available quantitative values overview"

@@ -1,0 +1,32 @@
+[
+  {
+    "payload": "portable/Rlibs/shiny/www/shared/datepicker/js/bootstrap-datepicker.js",
+    "original_sha256": "535578700caba7c0df0dd54237c2c3feb98ee719d66d7f58d1f721b705c46c6b",
+    "with_notice_sha256": "8e4664ba8396f2d78948fb1bdbd2b8a9c468c50c041bc547f3d1ba2d3d8a0bb0",
+    "prefix_length": 149
+  },
+  {
+    "payload": "portable/Rlibs/shiny/www/shared/datepicker/js/bootstrap-datepicker.min.js",
+    "original_sha256": "74723fff0396bcac14af80d52247120b16d28e52e09d551225e7f5c16062c1a5",
+    "with_notice_sha256": "0993349ab5c3da6c43127b4298803f407e1f4562b6feae72281bf1401a0b906e",
+    "prefix_length": 149
+  },
+  {
+    "payload": "portable/Rlibs/shiny/www/shared/datepicker/css/bootstrap-datepicker3.css",
+    "original_sha256": "5636c51af35169b73453b9f57bae45b38b26db3a58aa888a71ebece03bed1d2d",
+    "with_notice_sha256": "b69afc15dddb2818b48a34e71a7ef5dcf47f843a45353a79088a1db939bb3bbe",
+    "prefix_length": 142
+  },
+  {
+    "payload": "portable/Rlibs/shiny/www/shared/datepicker/css/bootstrap-datepicker3.min.css",
+    "original_sha256": "e7809b85e0ad8e56a9c786f2b84ff90c5c660ff3090678ef3c3648692bbb0521",
+    "with_notice_sha256": "597da6c3184d20d40cf72b177e294265b8d1763fd7ff7ddc54db383213492602",
+    "prefix_length": 142
+  },
+  {
+    "payload": "portable/Rlibs/shiny/www/shared/datepicker/scss/datepicker3.scss",
+    "original_sha256": "ae6bb4d975bba838c84598fee7d9915b47495e9f312cd301e40ba5669016d624",
+    "with_notice_sha256": "c287d8fa0d629496a66acdd411dbc7e93580be47dd1e657ec1a1a7bb9ac09af4",
+    "prefix_length": 154
+  }
+]
