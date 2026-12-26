@@ -1,256 +1,77 @@
-# ProteoPostZ V2.2.1
+# ProteoPostZ V2.3.0
 
-ProteoPostZ is a local application for downstream analysis of protein-level DIA and DDA proteomics results and user-prepared standard quantitative matrices.
+ProteoPostZ is a Windows desktop application for local analysis of protein-level DIA and DDA results and user-prepared quantitative matrices. It combines quality control, protein inspection, statistical comparisons, time-course analysis and figure export.
 
-ProteoPostZ V2.2.1 is the native Windows desktop edition of V2.2.0, retaining all scientific analysis functions, data processing procedures, and statistical methods. V2.2.0 introduced the V2.2 scientific workflows through a local browser-based Shiny interface. V2.2.1 adds a Windows Forms/WebView2 window, native file and folder selection, a Documents-based output default, faster repeated startup, and more reliable startup and shutdown.
+**[Download for Windows x64](https://github.com/ZhangWenJia-fdu/Proteo-PostZ/releases/tag/v2.3.0)** · [Release notes](RELEASE_NOTES_v2.3.0.md) · [English guide](docs/README_ProteoPostZ_v2.3.0_English.txt) · [中文说明](docs/README_ProteoPostZ_v2.3.0_中文说明.txt)
 
-ProteoPostZ V2.2.1 supports Windows x64 and has been verified on Windows 11. Windows 10 and installation on a fresh Windows environment have not been tested.
+For a hands-on introduction, download [ProteoPostZ_v2.3.0_examples.zip](https://github.com/ZhangWenJia-fdu/Proteo-PostZ/releases/download/v2.3.0/ProteoPostZ_v2.3.0_examples.zip). The bilingual walkthrough covers two synthetic datasets in both Standard matrix and Spectronaut formats.
 
-The Windows x64 installer includes a self-contained .NET runtime, fixed Portable R/Rlibs and offline annotation data. Installation requires administrator permission. Start the application as a normal user. No separate installation of R, RStudio or the .NET SDK is required. The installer is unsigned. Verify its source and SHA256 before running it.
+## New in V2.3.0 · Time-course
 
-Setup requires a machine-wide Microsoft WebView2 Evergreen Runtime x64 (version 142.0.3595.80 or later). If the Runtime is missing or too old, [download it from Microsoft](https://developer.microsoft.com/en-us/microsoft-edge/webview2/), install it with administrator permission, and rerun Setup. For offline deployment, download the Evergreen Standalone Installer x64 in advance. A computer with a compatible Runtime can install and run ProteoPostZ offline.
+Use a known sampling schedule or ordered biological stages to ask when proteins change and whether the response differs between conditions. The workflow supports independent biological samples at equally or unequally spaced times.
 
-See [V2.2.1 release notes](RELEASE_NOTES_v2.2.1.md), the
-[English guide](docs/README_ProteoPostZ_v2.2.1_English.txt),
-[Chinese guide](docs/README_ProteoPostZ_v2.2.1_中文说明.txt).
+| Step | What to do | What to check |
+| --- | --- | --- |
+| Study Design | Download the sample template, enter Time and TimeUnit or Stage and StageOrder, then apply metadata. | Sample matching, independent units, technical runs, batch and baseline |
+| Statistics | Fit a limma model and examine overall tests, baseline and adjacent contrasts, same-time comparisons and interactions. | Direction, estimates, pointwise intervals, testability and FDR |
+| Patterns | Classify fitted profiles by timing and shape. | Amplitude, tolerance and SelectionPass |
+| Clustering | Explore K-means, hierarchical clustering or fuzzy C-means. | Selected population, standardized trajectories, memberships and diagnostics |
+| Enrichment | Compare a query with an explicit background using Gene Ontology, Reactome or a compatible local resource. | Taxonomy, identifier coverage, term sizes, hits and adjusted P values |
 
-**Latest release** · [ProteoPostZ V2.2.1](https://github.com/ZhangWenJia-fdu/Proteo-PostZ/releases/tag/v2.2.1) ·
-[Windows x64 installer ZIP](https://github.com/ZhangWenJia-fdu/Proteo-PostZ/releases/download/v2.2.1/ProteoPostZ_v2.2.1_windows_x64_release.zip) ·
-[SHA256 checksums](https://github.com/ZhangWenJia-fdu/Proteo-PostZ/releases/download/v2.2.1/SHA256SUMS.txt).
+For example, compare treated and control samples at 0, 2, 8 and 24 h. A change in the treatment group alone cannot establish a treatment-specific time response. Examine the interaction, then inspect a difference-in-differences contrast for the time of interest.
 
-Developer and maintainer: **Wenjia Zhang**. ProteoPostZ is an independent personal
-software project, freely available for proteomics data analysis. Copyright © 2026
-Wenjia Zhang applies to original portions for which the developer holds the rights.
-Original software is licensed by component. See [software licenses](docs/SOFTWARE_LICENSE.md),
-[third-party notices](docs/THIRD_PARTY_NOTICES.md) and [source availability](docs/SOURCE_AVAILABILITY.md).
-Release history: [GitHub Releases](https://github.com/ZhangWenJia-fdu/Proteo-PostZ/releases).
+**Independent** assumes that biological units (such as patients or experimental animals) are independent of one another and each contributes one sample across the entire study. **Repeated measures** means sampling the same individual at multiple times. Keep the same Subject ID across visits. V2.3.0 supports inference only for Independent and allows design checks and export only for Repeated measures. Do not treat visits as independent samples. In some simulations, the longitudinal model we tested did not reliably control the false discovery rate, particularly with individual differences in response, temporal autocorrelation or unequal variances. We may evaluate linear mixed-effects models in a future version. Slingshot remains available for exploratory pseudotime.
 
-## Major additions in V2.2 compared with V2.1
+The Windows package includes 12 offline annotation bundles for human, mouse and *C. elegans*. Mouse and worm Reactome annotations use orthology inference. Select a resource explicitly and preview the mapping and background before testing. Optional downloads require a connection.
 
-The V2.2 series expands protein-level exploration and differential-analysis workflows while preserving the V2.1 quantitative, visualization, machine-learning, and trajectory modules.
+[Time-course parameters, worked examples and export options](README_Time-course_parameters_v2.3.0_Bilingual.txt)
 
-- **Protein Explorer.** A new top-level workflow supports exact identifier lookup, ambiguity-aware candidate selection, single- and multi-protein abundance visualization, optional Subject connecting lines, missingness summaries, and lightweight exploratory Welch or true Subject-paired comparisons.
-- **Differential Analysis 2.0.** A new multi-group differential-analysis workflow fits selected groups in one model, supports directed contrasts, optional Subject fixed-effect adjustment, overall group tests, and both limma and validated proDA engines.
-- **Validated proDA integration.** proDA is available as an explicit alternative statistical engine with non-imputed input handling, explicit scale declaration, optional native median normalization, fixed-effect Subject adjustment, directed and weighted contrasts, and separate overall inference. ProteoPostZ does not automatically fall back from proDA to limma.
-- **Multi-contrast summaries.** Completed DA 2.0 results can be summarized across contrasts using Up/Down/NotSig/NotTestable counts and AnalysisID × ContrastID Effect heatmaps. Missing or non-testable Effect cells remain `NA`, never zero-filled.
-- **Improved GUI and output presentation.** V2.2 standardizes preview behavior, Output summary presentation, responsive layouts, and result navigation while retaining vector-PDF and CSV export workflows.
+## Installation
 
-The V2.1.0 machine-learning parameter framework remains applicable in V2.2. See [README_ML_parameters_v2.1.0_Bilingual.txt](README_ML_parameters_v2.1.0_Bilingual.txt).
+1. Open the [V2.3.0 release](https://github.com/ZhangWenJia-fdu/Proteo-PostZ/releases/tag/v2.3.0) and download `ProteoPostZ_v2.3.0_windows_x64_release.zip`. The GitHub source archives contain code only.
+2. We recommend [verifying the ZIP](docs/INSTALL_UNINSTALL.md) against the separate `SHA256SUMS.txt` file. Extract the entire ZIP and run `ProteoPostZ_v2.3.0_windows_x64_setup.exe` as administrator to install the desktop application.
+3. Start ProteoPostZ as a normal user. Select a new empty output directory for each analysis.
 
-See [RELEASE_NOTES_v2.2.0.md](RELEASE_NOTES_v2.2.0.md) for the V2.2.0 change record. The V2.2.1 guides retain the established scientific-method descriptions.
+Use native Windows x64 with a machine-wide [Microsoft WebView2 Evergreen Runtime x64](https://developer.microsoft.com/en-us/microsoft-edge/webview2/) version 142.0.3595.80 or later. The package includes Portable R 4.5.1, fixed R libraries and a self-contained .NET runtime. No separate R, RStudio or .NET SDK installation is needed. The installer is unsigned. Keep Windows security enabled.
 
-## Supported inputs
+## Supported input
 
-ProteoPostZ converts accepted files into a shared internal protein quantitative representation while preserving source-specific zero and missing-value semantics. The recommended default row identifier is **accession**, because offline physicochemical annotation is accession-based and gene names are not universally unique.
+| Source | Protein-level input | Interpretation |
+| --- | --- | --- |
+| DIA-NN | `pg_matrix` | Sample quantities also supply count evidence. |
+| Spectronaut | Protein report | Match `PG.Quantity` for abundance with `PG.IBAQ` for identification. |
+| FragPipe/MSFragger | `combined_protein.tsv` | MaxLFQ Intensity for abundance and Spectral Count for identification |
+| PEAKS DB or LFQ | Protein table | Sample areas, with separate coverage evidence for DB |
+| MaxQuant | `proteinGroups.txt` | LFQ intensity, with identification approximated by available LFQ values |
+| Standard matrix | CSV or TSV | Unique first-column IDs and one numeric column per sample |
 
-### DIA protein-level results
+Choose the correct zero convention for a standard matrix. If the first column contains UniProt accessions, enable the corresponding option before loading to use those IDs for Time-course enrichment. For other identifiers, supply a mapping. Keep the original AnalysisID when joining results.
 
-- **DIA-NN** `pg_matrix` tables.
-- **Spectronaut** protein-level report tables. The current importer requires both `PG.Quantity` quantitative columns and `PG.IBAQ` identification columns, with matching sample names.
+## Other workflows
 
-### DDA protein-level results
+- **Qualitative plots** shows counts, overlaps and physicochemical distributions.
+- **Quantitative plots** covers missingness, abundance, sample correlation, CV, rank, PCA, UMAP, t-SNE and expression heatmaps.
+  - Page 3 · **Differential Analysis 2.0** provides limma or proDA, optional Subject fixed effects, directed contrasts (comparison − reference), overall group tests and multi-contrast summaries. BH adjustment is separate for each contrast and the overall test. Missing effects remain missing.
+  - Page 4 · **[Machine learning](README_ML_parameters_v2.3.0_Bilingual.txt)** ranks proteins with Random Forest, L1 or combined stability scores. Use independent samples to validate a selected panel.
+  - Page 5 · Slingshot estimates pseudotime.
+- **[Protein Explorer](README_Protein_Explorer_parameters_v2.3.0_Bilingual.txt)** resolves exact identifiers and displays observed protein values. Optional Welch and paired comparisons use panel-level adjustment.
 
-- **FragPipe/MSFragger:** protein-level `MaxLFQ intensity` values.
-- **PEAKS DB/LFQ:** one protein file, detected by column schema rather than filename; DB uses `Area <sample>` and sample-specific `Coverage(%)`, LFQ uses `<sample> Area` excluding group Area and ratio/profile fields. DB takes precedence for mixed supported schemas. PEAKS LFQ has no independent sample-level identification count; quantified counts remain available.
-- **MaxQuant:** protein-level `LFQ intensity` values.
+### Comparing with earlier analyses
 
-### Standard quantitative matrix
+Correlation now defaults to pairwise observed proteins without imputation. CV defaults to proteins quantified in every selected sample and includes eligible values beyond the plot limit in its statistics. For historical comparisons, check the legacy options, group coverage, abundance scale and sample set. The combined RF + L1 score now applies the L1 weight once. Recompute older rankings before comparing scores.
 
-- The first column is the protein/feature identifier and remaining columns are samples.
-- Users explicitly choose whether zero is a valid quantitative value or represents missing/unquantified data.
-- `NA`, `NaN`, blank, and empty cells are treated as missing.
-- Sample names and biological groups can be edited after loading.
+## Output and reproducibility
 
-ProteoPostZ does not impose one universal zero rule across all importers and workflows.
+Keep the matching PDF, CSV and run metadata together. In Time-course use **Export current tab** for each required result. A display filter can affect the selected export. Use **Full results** for complete tables. Interrupted runs can leave partial output. Choose a fresh directory and rerun before sharing results.
 
-## Output directories and interrupted analyses
+## 中文简介
 
-Use a new, empty output directory for each analysis run, especially when changing parameters or repeating an interrupted analysis. Existing output filenames can be overwritten as an analysis progresses; files from earlier runs that are not rewritten remain in the directory. An interrupted run can therefore leave incomplete results mixed with older files. Closing the application preserves files already written, but does not certify that the directory contains a complete, consistent run. Keep interrupted outputs separate and rerun into a new directory before interpreting or sharing results.
+ProteoPostZ 用于 Windows 本地蛋白组学下游分析，支持 DIA、DDA 蛋白水平结果及自备定量矩阵。V2.3.0 新增基于已知采样时间或有序阶段的分析，可进行独立样本统计、时序模式识别、聚类及离线功能富集。Independent（独立样本）要求各生物学单位（如患者或实验动物）相互独立，每个单位在整个研究中只贡献一个样本。Repeated measures（重复测量）指在多个时间点对同一个体采样，各次采样须使用同一 Subject 编号。V2.3.0 仅对独立样本提供时序推断，重复测量仅支持设计预检及结果导出。请勿将多次访视视为独立样本。
 
-Future user-guide editions should include this limitation in the output-management and interrupted-run recovery sections. Automatic per-run isolation and completion tracking remain future improvements.
+从发布页下载 Windows x64 发行 ZIP，建议先核对校验值。完整解压后，以管理员权限运行 `ProteoPostZ_v2.3.0_windows_x64_setup.exe` 安装桌面程序。首次分析请先核实定量尺度、零值含义和样本对应关系，再选择新的空输出目录。详见[中文使用说明](docs/README_ProteoPostZ_v2.3.0_中文说明.txt)及上方三份双语参数指南。
 
-## Subject metadata
+## Licenses and source
 
-`Subject` is optional.
+Developed and maintained by Wenjia Zhang. ProteoPostZ is an independent personal software project. The original R/Shiny application is licensed under GPL-3.0-or-later and the independent C# desktop host under MIT. Third-party material retains its own terms. **Rtsne (t-SNE).** This product includes software developed by the Delft University of Technology.
 
-Leave Subject blank for independent samples. Use the same Subject ID only when measurements are genuinely matched or repeated observations from the same biological unit.
-
-V2.2 uses Subject for:
-
-- Protein Explorer true paired exploratory comparisons and Subject connecting lines.
-- Differential Analysis 2.0 optional **Adjust for Subject (fixed effects)** modeling.
-
-Subject is not inferred from sample names. The V2.2 Subject model is a fixed-effect blocking adjustment; it is not a random-effects, mixed-effects, longitudinal time-course, or nested single-cell model.
-
-## Main analysis features
-
-### Protein Explorer
-
-Protein Explorer operates on imported non-imputed quantitative observations and supports:
-
-- exact lookup by supported protein identifiers
-- explicit resolution of ambiguous matches
-- preservation of `AnalysisID` as the quantified/statistical row identity
-- single- and multi-protein abundance panels
-- optional Subject connecting lines
-- free or shared panel y-axis behavior
-- group summaries and missingness reporting
-- exploratory Welch comparisons
-- true Subject-paired comparisons when valid Subject metadata are available
-- vector-PDF and CSV outputs
-
-Protein-group members identify their quantified group row and are not split into artificial quantitative rows.
-
-### Qualitative analysis
-
-- Sample protein-count summaries
-- Venn diagrams
-- UpSet plots
-- Physicochemical-property analysis using accession-based offline annotations
-
-### Quantitative QC
-
-Quantitative QC describes the current imported protein × sample matrix before downstream quantitative analysis. It provides sample missingness, protein missingness distribution, missingness heatmap, missingness versus abundance, sample abundance distribution, and sample/protein summary CSVs.
-
-The QC workflow does not add normalization, imputation, batch correction, or automatic sample/protein filtering.
-
-### Quantitative overview and dimension reduction
-
-- Sample correlation heatmap
-- Rank-abundance plot
-- Within-group CV ridgeline
-- PCA
-- UMAP
-- t-SNE. This product includes software developed by the Delft University of Technology.
-
-### Legacy differential analysis
-
-The original **Volcano plot** workflow remains available for V2.1-compatible two-group limma/Welch analysis and existing output behavior.
-
-### Differential Analysis 2.0
-
-Differential Analysis 2.0 is the new multi-group differential workflow.
-
-Core features include:
-
-- one validated group-mean model for selected groups
-- limma as the default statistical engine
-- proDA as an explicit alternative
-- directed contrasts defined as **comparison − reference**
-- reference-vs-others contrasts
-- selected pairwise contrasts
-- all unordered pairwise contrasts
-- validated zero-sum weighted group contrasts
-- optional Subject fixed-effect adjustment
-- separate overall multi-group inference
-- explicit input-scale declaration
-- standardized result and export structure
-
-For raw-linear input:
-
-- limma DA 2.0 uses its validated `log2(x + 1)` behavior
-- proDA uses explicit `log2(x)` and does not use `log2(x + 1)`
-
-Already-log2 data are not logged again; explicitly enabled proDA median normalization can still apply.
-
-#### Multiple-testing scope
-
-Per-contrast BH adjustment is performed **within each contrast** over that contrast's predetermined tested protein family. Overall-test BH adjustment is a separate family.
-
-ProteoPostZ does not apply a global BH correction across multiple contrasts, and overall significance does not gate directed contrast results.
-
-#### proDA compatibility boundary
-
-The validated V2.2.0 portable runtime uses proDA 1.22.1.
-
-For proDA:
-
-- conventional pre-imputed input is not accepted
-- raw-linear values must be positive before `log2(x)`
-- an exact observed zero on the model log2 scale is rejected
-- therefore raw value exactly `1` is rejected because `log2(1) = 0`
-- already-log2 exact observed zero is rejected
-- exact zero created by optional proDA median normalization is rejected
-- ProteoPostZ does not replace zero with `NA`, add epsilon, translate the matrix, or automatically switch to limma
-
-Native proDA median normalization is optional and OFF by default; it ignores missing values and assumes most normalization protein rows are unchanged.
-
-These checks are proDA compatibility safeguards; zero remains a legitimate quantitative value in ProteoPostZ workflows where selected input semantics define it as such.
-
-### Multi-contrast summary
-
-Multi-contrast summary consumes completed standardized DA 2.0 results and does not refit the statistical model or recalculate P values/BH adjustments.
-
-It provides:
-
-- Up / Down / NotSig / NotTestable counts by directed contrast
-- AnalysisID × ContrastID Effect matrices
-- Effect heatmaps with `NA` preserved
-- significant-union, explicit-AnalysisID, and all-eligible heatmap selections
-- optional clustering based only on complete finite Effect rows
-- standardized CSV/PDF exports
-
-The **significant union** means proteins classified Up or Down in at least one selected contrast according to that contrast's stored classification. It is not a single global cross-contrast FDR result.
-
-Overall tests remain separate and non-directional.
-
-### Expression heatmap
-
-Expression heatmap supports variable-protein selection, row-wise display scaling, independent row/column clustering choices, annotation palettes, and vector-PDF output.
-
-### Machine-learning feature selection
-
-V2.2 retains the V2.1.0 Random forest, L1, and RF + L1 workflows and parameter framework, including training-only variance filtering, training-derived imputation, reproducible stability-selection/CV behavior, and downstream Feature-protein UMAP/heatmap source selection.
-
-The detailed V2.1.0 bilingual ML parameter guide remains applicable.
-
-### Slingshot pseudotime
-
-Slingshot pseudotime retains the V2.1 workflow using the current protein quantitative matrix and user-assigned groups, with PCA or UMAP trajectory representation and optional start/end group control.
-
-It should be interpreted as pseudotime/trajectory visualization, not as a dedicated bulk longitudinal repeated-measures model.
-
-## Output, traceability, reproducibility, and offline use
-
-Applicable modules export vector PDF figures and corresponding CSV data.
-
-ProteoPostZ records run/output summaries and traceability information, including:
-
-- `analysis_manifest.json`
-- `analysis_summary.html`
-- module-specific provenance and mapping files where required
-
-The V2.2.1 Windows x64 installer bundles the intended R runtime and required libraries for ordinary local use. A separate system R installation is not required.
-
-Normal application use is offline.
-
-## Release notes
-
-### ProteoPostZ Formal
-
-- [ProteoPostZ V2.2.1](https://github.com/ZhangWenJia-fdu/Proteo-PostZ/releases/tag/v2.2.1)
-- [ProteoPostZ V2.2.0](https://github.com/ZhangWenJia-fdu/Proteo-PostZ/releases/tag/v2.2.0)
-- [ProteoPostZ Formal Release V2.1.0](https://github.com/ZhangWenJia-fdu/Proteo-PostZ/releases/tag/v2.1.0)
-- [ProteoPostZ Formal Release V2.0.3](https://github.com/ZhangWenJia-fdu/Proteo-PostZ/releases/tag/v2.0.3)
-- [ProteoPostZ Formal Release V2.0.2](https://github.com/ZhangWenJia-fdu/Proteo-PostZ/releases/tag/v2.0.2)
-- [ProteoPostZ Formal Release V2.0.1](https://github.com/ZhangWenJia-fdu/Proteo-PostZ/releases/tag/v2.0.1)
-- [ProteoPostZ Formal Release V2.0](https://github.com/ZhangWenJia-fdu/Proteo-PostZ/releases/tag/v2.0.0)
-
-### ProteoDIAPostZ Formal
-
-- [ProteoDIAPostZ Formal Release V1.4](https://github.com/ZhangWenJia-fdu/Proteo-PostZ/releases/tag/v1.4.0)
-- [ProteoDIAPostZ Formal Release V1.3](https://github.com/ZhangWenJia-fdu/Proteo-PostZ/releases/tag/v1.3.0)
-
-> **Version lineage:** ProteoPostZ is the continuation of ProteoDIAPostZ. The product was renamed beginning with V2.0 when support expanded from DIA-focused workflows to DIA, DDA, and user-prepared standard quantitative matrices.
-
-## 中文简要说明
-
-ProteoPostZ 是一款用于蛋白质组学数据后处理的本地分析软件，支持对 DIA、DDA 蛋白水平结果以及用户整理的标准定量矩阵进行下游分析。
-
-ProteoPostZ V2.2.1 是 V2.2.0 的原生 Windows 桌面版本，完整保留 V2.2.0 的科研分析功能、数据处理逻辑和统计方法。
-
-V2.2 在 V2.1 的基础上重点增加 **Protein Explorer** 和 **Differential Analysis 2.0**。Protein Explorer 用于按蛋白标识符查询并查看单个或多个蛋白在不同样品/分组中的定量分布、缺失情况及可选的 Subject 配对关系。Differential Analysis 2.0 支持多组统一建模、limma/proDA 双统计引擎、comparison − reference 有向 contrast、可选 Subject 固定效应调整、overall 多组检验以及 Multi-contrast 结果汇总和 Effect heatmap。
-
-V2.2 保留 V2.1.0 的 Quantitative QC、相关性热图、PCA/UMAP/t-SNE、原有 Volcano、表达热图、RF/L1/RF+L1、Feature-protein 分析、理化性质分析和 Slingshot 等模块。V2.1.0 的机器学习参数说明继续适用于 V2.2。
-
-软件支持本地离线运行、矢量 PDF、CSV、运行摘要、manifest 和分析溯源输出。
+[Software licenses](docs/SOFTWARE_LICENSE.md) · [Third-party notices](docs/THIRD_PARTY_NOTICES.md) · [Source availability](docs/SOURCE_AVAILABILITY.md) · [Dependencies](DEPENDENCIES_v2.3.0.md) · [Earlier releases](https://github.com/ZhangWenJia-fdu/Proteo-PostZ/releases)

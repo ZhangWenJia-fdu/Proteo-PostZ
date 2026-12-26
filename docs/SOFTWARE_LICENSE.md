@@ -1,4 +1,4 @@
-# ProteoPostZ V2.2.1 software license
+# ProteoPostZ V2.3.0 software license
 
 Copyright © 2026 Wenjia Zhang (original portions).
 

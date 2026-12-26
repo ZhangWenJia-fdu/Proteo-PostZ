@@ -1,9 +1,27 @@
-# Reproducing the ProteoPostZ V2.2.1 Windows x64 Installer
+# Reproducing the ProteoPostZ V2.3.0 Windows x64 Installer
+
+V2.3.0 requires the official [proxy 0.4-29 Windows R 4.5 ZIP](https://cran.r-project.org/bin/windows/contrib/4.5/proxy_0.4-29.zip)
+with SHA-256 `7c6d8015d71e2bc2c4c3797d5f141e7ebb75376e469a5cf4f4db77fb77667b51`.
+Pass it as `-ProxyArchive`. The builder verifies the fixed runtime against the original inventory,
+then applies the single package replacement in the new staging directory and records its file inventory.
+Use `-OraBundlesDirectory` with the verified resource set and `-SanitizeScriptsDirectory` with the three
+versioned source-supplement scripts for the Windows build. [Source records](../docs/SOURCE_AVAILABILITY.md#third-party-source-and-build-materials)
+
+## v2.3 开发基线与正式发行流程
+
+1. 固定源码 revision、SDK/NuGet、Inno、Portable R/Rlibs 与运行时基线清单。记录输入来源和哈希。
+2. 在隔离输出目录进行基础 .NET publish 和白名单 staging，使用 `stage_release.py` 检查固定运行时及适用的通知补丁。使用候选 staging，不修改输入运行时。
+3. 在独立 staging 内，按[构建补充说明](../docs/SOURCE_AVAILABILITY.md#build-source-supplement)中的顺序转换 R 元数据，保留原始运行时。
+4. 编译正式安装器前检查 staging、嵌入元数据、日志和出包范围中的隐私信息，核对第三方许可证、声明、精确对应源码及重建或重链接材料。新增或替换依赖重新检查。
+5. 用核验后的 staging 编译，校验安装/解包后的载荷及哈希，并针对最终候选执行 GUI、安装/卸载生命周期与 [第二台 PC 验收](SECOND_PC_ACCEPTANCE.md)。
+6. 按发行实际内容归档安装器、ZIP、适用的源码补充、manifest、SHA-256、测试与审批记录。按授权单独执行发布。
+
+`Build-Release.ps1` 在提供 `-SanitizeScriptsDirectory` 时，于 Inno 编译前在 staging 执行三份脱敏脚本。正式发布前须核对实际安装载荷、完成分发验收并取得发布授权。
 
 Build inputs (do not silently upgrade): .NET SDK 10.0.404; self-contained .NET
 10.0.15 win-x64; Microsoft.Web.WebView2 SDK 1.0.4258.31; Inno Setup 7.1.1 x64;
 Portable R 4.5.1 and the complete fixed Rlibs from the verified baseline.
-The release builder uses Python 3 and Git.
+The release builder uses Python 3.11 or later and Git.
 
 Download Inno Setup from https://jrsoftware.org/inno-setup/downloads (stable 7.1.1,
 not the 7.2 preview). The build-tool installer is 14,336,568 bytes, SHA256
@@ -14,7 +32,7 @@ does not assert a purchased commercial entitlement.
 
 On another build PC restore the pinned SDK/NuGet graph using desktop/README.md.
 See [source availability](../docs/SOURCE_AVAILABILITY.md) for the dependency
-guide, frozen runtime download and package provenance.
+guide, runtime requirements and package provenance.
 Keep the frozen runtime as a separate build input. Use the `portable/` directory
 from an authorized copy of the verified Windows payload, with `R-4.5.1/` and
 `Rlibs/` immediately inside. Pass that directory via `-RuntimeDirectory`.
@@ -28,6 +46,9 @@ PowerShell:
 ./installer/Build-Icon.ps1
 ./installer/Build-Release.ps1 `
   -InnoCompiler '<tools>/InnoSetup-7.1.1/ISCC.exe' `
+  -OraBundlesDirectory '<verified-ora-bundles>' `
+  -SanitizeScriptsDirectory '<extracted-build-source-supplement>' `
+  -ProxyArchive '<verified>/proxy_0.4-29.zip' `
   -WorkDirectory '<new-work-directory-outside-repository>' `
   -ArtifactDirectory '<release-output-directory-outside-repository>' `
   -RuntimeDirectory '<validated-runtime-directory>' `
@@ -47,7 +68,7 @@ verified portable/, docs/, the desktop publish files, three runtime scripts,
 README, the installer build README, current release notes and the established ML parameter guide. It excludes
 Git history, personal records, share/, tests, local outputs/logs/caches and SDKs.
 Review embedded package/data/license contents as well as filenames before release.
-No R package is installed, removed or updated. Two Portable R Inno-generated
+The proxy replacement is applied in staging. Two Portable R Inno-generated
 uninstaller files (`unins000.exe` and `unins000.dat`) are excluded because they
 are not used to run the application and the data file embeds a workstation
 installation path. The builder verifies all 36,365 runtime files against the frozen

@@ -10,11 +10,34 @@ preprocess_expr <- function(mat, log2_transform = TRUE, min_valid_fraction = 0.5
   imp[complete.cases(imp), , drop = FALSE]
 }
 
+# 定量图独立选择尺度，保留旧版 Rank 的 log2、log10 参数含义。
+abundance_labels <- c(log2p1 = "log2(abundance + 1)", log2_raw = "log2(abundance)",
+                      already_log2 = "Already log2", log10 = "log10(abundance + 1)")
+
+transform_abundance <- function(x, mode = "log2p1") {
+  if (length(mode) != 1L || !mode %in% names(abundance_labels)) stop("Unknown abundance transformation.")
+  if (any(is.nan(x) | is.infinite(x))) stop("Abundance contains NaN or infinity. Check the input matrix.")
+  if (mode == "already_log2") return(x)
+  if (any(x < 0, na.rm = TRUE)) stop("Negative raw abundance. Select Already log2 only for previously transformed data.")
+  if (mode == "log2_raw") {
+    zeros <- sum(x == 0, na.rm = TRUE)
+    if (zeros > 0) stop("Log2(x) requires positive abundances. Observed zeros: ", zeros,
+                        ". Review zero handling or select Log2(x + 1).")
+    return(log2(x))
+  }
+  if (mode == "log10") log10(x + 1) else log2(x + 1)
+}
+
+# 只转换一次，筛选与按行中位数填补仍由原函数执行。
+prepare_plot_expr <- function(mat, mode, min_valid_fraction) {
+  preprocess_expr(transform_abundance(as.matrix(mat), mode), FALSE, min_valid_fraction)
+}
+
 # V2.2 DA input preparation. This is intentionally independent from
 # preprocess_expr(): it never imputes, mutates the imported matrix, or changes
 # the legacy preprocessing contract.
 prepare_da_input <- function(data, sample_metadata = NULL, selected_sample_ids = NULL,
-                             scale = c("raw_linear", "already_log2"), zero_mode = NULL,
+                             scale = c("raw_linear", "already_log2", "raw_log2"), zero_mode = NULL,
                              min_valid_fraction = 0, normalization = "none",
                              upstream_imputed = FALSE) {
   scale <- match.arg(scale)
@@ -88,6 +111,7 @@ prepare_da_input <- function(data, sample_metadata = NULL, selected_sample_ids =
     stop("zero_is_missing input contains observed zero values; use the existing importer to establish its missingness matrix before DA preparation.")
   }
 
+  if (scale == "raw_log2" && any(imported_selected <= 0, na.rm = TRUE)) stop("Raw log2 requires strictly positive observed abundances. Review zero handling.")
   if (scale == "raw_linear" && any(imported_selected < 0, na.rm = TRUE)) {
     stop("Raw linear abundance cannot contain negative observed values.")
   }
@@ -110,13 +134,13 @@ prepare_da_input <- function(data, sample_metadata = NULL, selected_sample_ids =
   )
 
   eligible_imported <- imported_selected[keep, , drop = FALSE]
-  transformed <- if (scale == "raw_linear") log2(eligible_imported + 1) else eligible_imported
+  transformed <- switch(scale, raw_linear = log2(eligible_imported + 1), raw_log2 = log2(eligible_imported), already_log2 = eligible_imported)
   storage.mode(transformed) <- "numeric"
   selected_meta <- meta[match(selected, meta$original_name), , drop = FALSE]
   rownames(selected_meta) <- NULL
   provenance <- list(
     input_scale = scale,
-    transform = if (scale == "raw_linear") "log2(x + 1)" else "none_already_log2",
+    transform = switch(scale, raw_linear = "log2(x + 1)", raw_log2 = "log2(x)", already_log2 = "none_already_log2"),
     output_scale = if (scale == "raw_linear") "log2p1" else "log2",
     zero_mode = zero_mode,
     imported_missing_mask = missing_mask,

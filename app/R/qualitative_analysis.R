@@ -25,13 +25,34 @@ plot_sample_count_bar <- function(counts, group_info, count_col, out_pdf, out_cs
   summary$Count_Column <- count_col
   data.table::fwrite(df, sub("\\.csv$", "_sample_counts.csv", out_csv))
   data.table::fwrite(summary, out_csv)
-  cols <- sci_palette(length(unique(df$Group)), palette)
-  p <- ggplot2::ggplot(summary, ggplot2::aes(Group, Mean, fill = Group)) +
-    ggplot2::geom_col(width = 0.65, color = "black", linewidth = 0.25) +
-    ggplot2::geom_errorbar(ggplot2::aes(ymin = Mean - SD, ymax = Mean + SD), width = 0.18, linewidth = 0.35) +
-    ggplot2::geom_jitter(data = df, ggplot2::aes(x = Group, y = .data[[count_col]]), inherit.aes = FALSE, width = 0.09, size = 1.7) +
-    ggplot2::scale_fill_manual(values = cols) + theme_sci() + ggplot2::theme(legend.position = "none") +
-    ggplot2::labs(x = NULL, y = y_label, title = plot_title %||% y_label)
+  # 仅在绘图副本中展开各重复，不抖动纵坐标，也不消耗随机数。
+  groups <- as.character(summary$Group)
+  cols <- stats::setNames(sci_palette(length(groups), palette), groups)
+  points <- df[is.finite(df[[count_col]]), , drop = FALSE]
+  points$x <- match(points$Group, groups) + ave(as.numeric(points[[count_col]]), points$Group,
+    FUN = function(v) if (length(v) < 2) 0 else seq(-.14, .14, length.out = length(v)))
+  summary$x <- seq_along(groups)
+  p <- ggplot2::ggplot(summary, ggplot2::aes(x, Mean, fill = Group)) +
+    ggplot2::geom_col(width = .56, colour = "black", linewidth = .36, na.rm = TRUE) +
+    ggplot2::geom_errorbar(ggplot2::aes(ymin = Mean - SD, ymax = Mean + SD),
+                           width = .27, linewidth = .4, na.rm = TRUE) +
+    ggplot2::geom_point(data = points, ggplot2::aes(x, .data[[count_col]], colour = Group),
+                        inherit.aes = FALSE, shape = 18, size = 2.2) +
+    ggplot2::scale_colour_manual(values = plot_tint(cols, .62, "black")) +
+    ggplot2::scale_fill_manual(values = plot_tint(cols, .72)) +
+    ggplot2::scale_x_continuous(breaks = summary$x, labels = groups, expand = ggplot2::expansion(add = .6)) +
+    ggplot2::scale_y_continuous(expand = ggplot2::expansion(mult = c(0, .1))) +
+    framed_plot_theme() + group_axis_theme(groups, width) +
+    ggplot2::labs(x = NULL, y = paste(strwrap(y_label, width = max(16, floor(height * 12 - 5))), collapse = "\n"), title = plot_title)
+  # 柱内留不下均值时不叠字，原始值和汇总始终完整导出。
+  labels <- format(round(summary$Mean, 1), trim = TRUE, scientific = FALSE, drop0trailing = TRUE)
+  label_size <- min(2.75, (width * 72 - 50) * .56 / ((length(groups) + .2) * max(nchar(labels)) * 1.82))
+  if (label_size >= 2.1) {
+    peak <- max(c(0, points[[count_col]], summary$Mean + summary$SD), na.rm = TRUE)
+    summary$label <- ifelse(summary$Mean > .1 * peak, labels, NA_character_)
+    p <- p + ggplot2::geom_text(data = summary, ggplot2::aes(y = Mean / 2, label = label),
+                                size = label_size, na.rm = TRUE)
+  }
   ggplot2::ggsave(out_pdf, p, width = width, height = height)
   p
 }
@@ -54,6 +75,31 @@ sci_palette <- function(n, palette = "npg") {
   )
   pal <- sets[[palette]] %||% sets$npg
   rep(pal, length.out = n)
+}
+
+# 只用于定性和定量 QC 图，保留软件原有色板和其他模块主题。
+plot_tint <- function(cols, weight, background = "white") {
+  rgb <- weight * grDevices::col2rgb(cols) + (1 - weight) * as.vector(grDevices::col2rgb(background))
+  stats::setNames(grDevices::rgb(t(rgb), maxColorValue = 255), names(cols))
+}
+
+framed_plot_theme <- function(legend = "none") {
+  ggplot2::theme_classic(base_size = 9, base_family = "sans") +
+    ggplot2::theme(
+      panel.border = ggplot2::element_rect(fill = NA, colour = "black", linewidth = .45),
+      axis.line = ggplot2::element_blank(),
+      axis.ticks = ggplot2::element_line(colour = "black", linewidth = .36),
+      axis.text = ggplot2::element_text(colour = "black", size = 8.5),
+      axis.title = ggplot2::element_text(size = 10),
+      legend.position = legend, legend.text = ggplot2::element_text(size = 7.5),
+      legend.key.size = grid::unit(10, "pt"), legend.title = ggplot2::element_text(size = 8),
+      plot.margin = ggplot2::margin(7, 8, 6, 6), plot.background = ggplot2::element_rect(fill = "white", colour = NA))
+}
+
+group_axis_theme <- function(groups, width) {
+  rotate <- max(nchar(as.character(groups), type = "width")) * 5 > (width * 72 - 46) / length(groups)
+  ggplot2::theme(axis.text.x = ggplot2::element_text(angle = if (rotate) 45 else 0,
+                                                     hjust = if (rotate) 1 else .5))
 }
 
 theme_sci <- function(base_size = 8) {

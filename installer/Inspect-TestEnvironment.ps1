@@ -11,6 +11,7 @@ $state = [ordered]@{
     windowsDisplayVersion = $os.DisplayVersion
     windowsBuild = "$($os.CurrentBuild).$($os.UBR)"
     osArchitecture = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString()
+    windowsSystemAnsiCodePage = [int](Get-ItemPropertyValue 'HKLM:\SYSTEM\CurrentControlSet\Control\Nls\CodePage' -Name ACP)
     webview2Machine = $machineRuntime.pv
     webview2User = $userRuntime.pv
     webview2MachineBinaryPresent = [bool]($runtimePath -and (Test-Path -LiteralPath $runtimePath))

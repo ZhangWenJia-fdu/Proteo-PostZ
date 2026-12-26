@@ -3,9 +3,11 @@ format_class_counts <- function(class_n) {
   paste(paste0(names(class_n), " (n=", as.integer(class_n), ")"), collapse = ", ")
 }
 
-prepare_ml_input <- function(mat, group_info) {
-  used <- preprocess_expr(mat, TRUE, 0.5)
-  x <- t(used)
+prepare_ml_input <- function(mat, group_info, abundance_mode = "log2p1") {
+  x <- t(transform_abundance(as.matrix(mat), abundance_mode))
+  if (is.null(rownames(x)) || is.null(colnames(x)) || anyDuplicated(rownames(x)) || anyDuplicated(colnames(x)) || anyDuplicated(group_info$Sample))
+    stop("ML requires unique sample and feature identifiers.")
+
   y <- factor(group_info$Group[match(rownames(x), group_info$Sample)])
   keep_samples <- !is.na(y)
   x <- x[keep_samples, , drop = FALSE]
@@ -184,17 +186,43 @@ resolve_l1_family <- function(y) {
   stop("L1 classification requires at least two groups.")
 }
 
-fit_l1_cv <- function(x, y, l1_alpha, lambda_selection, foldid, grouped = TRUE) {
+# 各内折重新估计有效率、中位数及高方差集合。沿用 glmnet 主路径对齐及分类误差规则。
+fit_l1_cv <- function(x, y, l1_alpha, lambda_selection, foldid, grouped = TRUE, top_var_n = Inf) {
   family <- resolve_l1_family(y)
-  args <- list(
-    x = x, y = y, family = family, alpha = l1_alpha,
-    type.measure = "class", nfolds = max(foldid), foldid = foldid
-  )
-  if (identical(family, "multinomial")) {
-    args$type.multinomial <- "ungrouped"
-    args$grouped <- grouped
+  full <- ml_partition(x, x[0, , drop = FALSE], top_var_n)$train
+  if (family == "binomial") grouped <- TRUE
+  if (!anyNA(x) && top_var_n >= ncol(x)) {
+    args <- list(x = full, y = y, family = family, alpha = l1_alpha,
+                 type.measure = "class", foldid = foldid, grouped = grouped)
+    return(do.call(glmnet::cv.glmnet, args))
   }
-  do.call(glmnet::cv.glmnet, args)
+  fit_path <- function(z, labels) {
+    fit <- glmnet::glmnet(z, labels, family = family, alpha = l1_alpha)
+    fit$call$family <- family
+    fit
+  }
+  model <- fit_path(full, y)
+  grid <- model$lambda
+  errors <- matrix(NA_real_, length(y), length(grid))
+  for (k in seq_len(max(foldid))) {
+    valid <- foldid == k
+    part <- ml_partition(x[!valid, , drop = FALSE], x[valid, , drop = FALSE], top_var_n)
+    fit <- fit_path(part$train, y[!valid])
+    pred <- predict(fit, part$test, s = grid, type = "class")
+    errors[valid, ] <- as.numeric(pred != as.character(y[valid]))
+  }
+  if (anyNA(errors)) stop("Incomplete inner CV predictions.")
+  weights <- rep(1, length(y))
+  if (grouped && length(y) / max(foldid) >= 3) {
+    weights <- tabulate(foldid)
+    errors <- rowsum(errors, foldid) / weights
+  }
+  loss <- apply(errors, 2, weighted.mean, w = weights)
+  se <- sqrt(apply(sweep(errors, 2, loss)^2, 2, weighted.mean, w = weights) / (nrow(errors) - 1))
+  best <- which.min(loss)
+  structure(list(glmnet.fit = model, lambda = grid, cvm = loss, cvsd = se,
+                 lambda.min = grid[best], lambda.1se = max(grid[loss <= loss[best] + se[best]])),
+            class = "cv.glmnet")
 }
 
 predict_l1_probabilities <- function(model, x, s, classes) {
@@ -231,13 +259,14 @@ rf_predict_prob <- function(model, x) {
   as.data.frame(probs, check.names = FALSE)
 }
 
-write_rf_evaluation <- function(x, y, training, rf_args, rf_model, outdir, seed = 123) {
+write_rf_evaluation <- function(x, y, training, rf_args, rf_model, outdir, seed, test_x) {
   if (length(training$test) > 0) {
-    test_x <- x[training$test, , drop = FALSE]
     test_y <- droplevels(y[training$test])
     probs <- rf_predict_prob(rf_model, test_x)
     pred <- factor(colnames(probs)[max.col(probs, ties.method = "first")], levels = levels(test_y))
     write_classification_evaluation(test_y, pred, probs, outdir, "random_forest_test")
+    x <- x[training$train, , drop = FALSE]
+    y <- droplevels(y[training$train])
   }
   foldid <- make_cv_folds(y, seed, max_folds = 5)
   pred <- rep(NA_character_, length(y))
@@ -246,11 +275,13 @@ write_rf_evaluation <- function(x, y, training, rf_args, rf_model, outdir, seed 
     train_idx <- which(foldid != fold)
     test_idx <- which(foldid == fold)
     args <- rf_args
-    args$x <- x[train_idx, , drop = FALSE]
+    part <- ml_partition(x[train_idx, , drop = FALSE], x[test_idx, , drop = FALSE])
+    args$x <- part$train
+    if (!is.null(args$mtry)) args$mtry <- min(args$mtry, ncol(args$x))
     args$y <- droplevels(y[train_idx])
     set.seed(seed + fold)
     fit <- do.call(randomForest::randomForest, args)
-    probs <- rf_predict_prob(fit, x[test_idx, , drop = FALSE])
+    probs <- rf_predict_prob(fit, part$test)
     pred[test_idx] <- colnames(probs)[max.col(probs, ties.method = "first")]
     probs_all[test_idx, colnames(probs)] <- as.matrix(probs)
   }
@@ -258,18 +289,18 @@ write_rf_evaluation <- function(x, y, training, rf_args, rf_model, outdir, seed 
   data.table::fwrite(data.frame(Sample = rownames(x), Fold = foldid, Actual = as.character(y), Predicted = pred, probs_all, check.names = FALSE), file.path(outdir, "random_forest_cross_validation_predictions.csv"))
 }
 
-write_l1_evaluation <- function(x, y, training, l1_alpha, lambda_selection, nfolds, outdir, seed = 123) {
-  family <- resolve_l1_family(y)
+write_l1_evaluation <- function(x, y, training, l1_alpha, lambda_selection, nfolds, outdir, seed, fit) {
   if (length(training$test) > 0) {
     x_train <- x[training$train, , drop = FALSE]
     y_train <- droplevels(y[training$train])
-    effective <- resolve_l1_folds(y_train, nfolds)$nfolds
-    foldid_train <- make_stratified_foldid(y_train, effective, seed)
-    fit <- fit_l1_cv(x_train, y_train, l1_alpha, lambda_selection, foldid_train, grouped = TRUE)
-    probs <- predict_l1_probabilities(fit, x[training$test, , drop = FALSE], lambda_selection, levels(y_train))
+    test_x <- ml_partition(x_train, x[training$test, , drop = FALSE])$test
+    probs <- predict_l1_probabilities(fit, test_x, lambda_selection, levels(y_train))
+
     test_y <- droplevels(y[training$test])
     pred <- factor(colnames(probs)[max.col(probs, ties.method = "first")], levels = levels(test_y))
     write_classification_evaluation(test_y, pred, probs, outdir, "l1_test")
+    x <- x[training$train, , drop = FALSE]
+    y <- droplevels(y[training$train])
   }
   effective_outer <- resolve_l1_folds(y, nfolds, allow_small_sample = TRUE)$nfolds
   foldid <- make_cv_folds(y, seed, max_folds = effective_outer)
@@ -283,7 +314,7 @@ write_l1_evaluation <- function(x, y, training, l1_alpha, lambda_selection, nfol
     inner_foldid <- make_stratified_foldid(y_train, inner_folds, seed + fold)
     set.seed(seed + fold)
     fit <- fit_l1_cv(x[train_idx, , drop = FALSE], y_train, l1_alpha, lambda_selection, inner_foldid, grouped = TRUE)
-    probs <- predict_l1_probabilities(fit, x[test_idx, , drop = FALSE], lambda_selection, levels(y_train))
+    probs <- predict_l1_probabilities(fit, ml_partition(x[train_idx, , drop = FALSE], x[test_idx, , drop = FALSE])$test, lambda_selection, levels(y_train))
     pred[test_idx] <- colnames(probs)[max.col(probs, ties.method = "first")]
     probs_all[test_idx, colnames(probs)] <- as.matrix(probs)
   }
@@ -291,27 +322,33 @@ write_l1_evaluation <- function(x, y, training, l1_alpha, lambda_selection, nfol
   data.table::fwrite(data.frame(Sample = rownames(x), Fold = foldid, Actual = as.character(y), Predicted = pred, probs_all, check.names = FALSE), file.path(outdir, "l1_cross_validation_predictions.csv"))
 }
 
-prepare_stability_input <- function(mat, group_info) {
-  used <- as.matrix(mat)
-  mode(used) <- "numeric"
-  used <- used[rowSums(!is.na(used)) > 0, , drop = FALSE]
-  used <- log2(used + 1)
-  keep_n <- max(1, ceiling(ncol(used) * 0.5))
-  used <- used[rowSums(!is.na(used)) >= keep_n, , drop = FALSE]
-  x <- t(used)
-  y <- factor(group_info$Group[match(rownames(x), group_info$Sample)])
-  keep_samples <- !is.na(y)
-  list(x = x[keep_samples, , drop = FALSE], y = droplevels(y[keep_samples]))
-}
-
-impute_from_training <- function(train_x, test_x) {
-  medians <- apply(train_x, 2, median, na.rm = TRUE)
-  medians[!is.finite(medians)] <- 0
-  for (j in seq_len(ncol(train_x))) {
-    train_x[is.na(train_x[, j]), j] <- medians[j]
-    test_x[is.na(test_x[, j]), j] <- medians[j]
+# 仅训练样品决定特征集合和填补值，验证集按同一列顺序应用。
+ml_partition <- function(train_x, test_x, top_var_n = Inf) {
+  keep <- which(colSums(!is.na(train_x)) >= ceiling(nrow(train_x) * 0.5))
+  if (!length(keep)) stop("No features pass the training partition validity threshold.")
+  if (is.finite(top_var_n)) {
+    variance <- apply(train_x[, keep, drop = FALSE], 2, var, na.rm = TRUE)
+    keep <- head(keep[order(variance, decreasing = TRUE, na.last = TRUE)], top_var_n)
+  }
+  train_x <- train_x[, keep, drop = FALSE]
+  test_x <- test_x[, keep, drop = FALSE]
+  for (j in which(colSums(is.na(train_x)) + colSums(is.na(test_x)) > 0)) {
+    value <- median(train_x[, j], na.rm = TRUE)
+    train_x[is.na(train_x[, j]), j] <- value
+    test_x[is.na(test_x[, j]), j] <- value
   }
   list(train = train_x, test = test_x)
+}
+
+# 未入选贡献零，已入选但重要性异常必须报告。
+mean_rf_gini <- function(values, ids) {
+  total <- setNames(numeric(length(ids)), ids)
+  for (v in values) {
+    if (is.null(names(v)) || anyDuplicated(names(v)) || !all(names(v) %in% ids) || any(!is.finite(v)))
+      stop("Invalid RF Gini values or feature identifiers in stability resample.")
+    total[names(v)] <- total[names(v)] + v
+  }
+  total / length(values)
 }
 
 make_stability_split_plan <- function(y, repeats = 50, train_prop = 0.8, seed = 123) {
@@ -331,13 +368,11 @@ write_rf_stability <- function(x, y, outdir, top_n = 50, rf_ntree = 500, mtry = 
     train_y <- droplevels(y[split$train])
     test_x <- x[split$test, , drop = FALSE]
     test_y <- droplevels(y[split$test])
-    train_var <- apply(train_x, 2, var, na.rm = TRUE)
-    train_var[!is.finite(train_var)] <- -Inf
-    keep <- order(train_var, decreasing = TRUE)[seq_len(min(top_var_n, ncol(train_x)))]
-    imputed <- impute_from_training(train_x[, keep, drop = FALSE], test_x[, keep, drop = FALSE])
-    args <- list(x = train_x[, keep, drop = FALSE], y = train_y, ntree = rf_ntree, importance = TRUE)
-    args$x <- imputed$train
-    if (!is.na(mtry)) args$mtry <- mtry
+    imputed <- ml_partition(train_x, test_x, top_var_n)
+    args <- list(x = imputed$train, y = train_y, ntree = rf_ntree, importance = TRUE)
+    if (!is.na(mtry)) args$mtry <- min(mtry, ncol(imputed$train))
+    # 建树与抽样分开设种子，避免共享划分时继承此前计算的随机状态。
+    set.seed((as.double(seed) + 3000 + i - 1) %% .Machine$integer.max)
     fit <- do.call(randomForest::randomForest, args)
     pred <- predict(fit, imputed$test)
     recalls <- diag(table(factor(test_y, levels = levels(train_y)), factor(pred, levels = levels(train_y)))) / rowSums(table(factor(test_y, levels = levels(train_y)), factor(pred, levels = levels(train_y))))
@@ -347,7 +382,8 @@ write_rf_stability <- function(x, y, outdir, top_n = 50, rf_ntree = 500, mtry = 
     ranked[[i]] <- rownames(imp)[order(imp[, col], decreasing = TRUE)]
     gini_values[[i]] <- setNames(as.numeric(imp[, col]), rownames(imp))
   }
-  all_ids <- colnames(x)
+  eligible <- colSums(!is.na(x)) >= ceiling(nrow(x) * 0.5)
+  all_ids <- colnames(x)[eligible | colnames(x) %in% unlist(ranked, use.names = FALSE)]
   top20_counts <- stats::setNames(numeric(length(all_ids)), all_ids)
   top50_counts <- stats::setNames(numeric(length(all_ids)), all_ids)
   for (ranks in ranked) {
@@ -356,12 +392,12 @@ write_rf_stability <- function(x, y, outdir, top_n = 50, rf_ntree = 500, mtry = 
   }
   top20_freq <- top20_counts / repeats
   top50_freq <- top50_counts / repeats
-  mean_gini <- vapply(all_ids, function(id) sum(vapply(gini_values, function(v) unname(v[id] %||% 0), numeric(1))) / repeats, numeric(1))
+  mean_gini <- mean_rf_gini(gini_values, all_ids)
   min_gini <- min(mean_gini, na.rm = TRUE)
   max_gini <- max(mean_gini, na.rm = TRUE)
   gini_scaled <- if (!is.finite(min_gini) || !is.finite(max_gini) || max_gini == min_gini) rep(0, length(mean_gini)) else (mean_gini - min_gini) / (max_gini - min_gini)
   score <- top20_weight * top20_freq + top50_weight * top50_freq + gini_weight * gini_scaled
-  score[!is.finite(score)] <- 0
+  if (any(!is.finite(score))) stop("Non-finite RF stability score.")
   ord <- order(score, top20_freq, top50_freq, mean_gini, all_ids, decreasing = c(TRUE, TRUE, TRUE, TRUE, FALSE), na.last = TRUE, method = "radix")
   out <- data.frame(ProteinID = all_ids[ord], SelectionFrequency = top50_freq[ord], RFTop20Frequency = top20_freq[ord], RFTop50Frequency = top50_freq[ord], MeanDecreaseGini = mean_gini[ord], MeanDecreaseGiniScaled = gini_scaled[ord], StabilityScore = score[ord], Repeats = repeats, stringsAsFactors = FALSE)
   data.table::fwrite(out, file.path(outdir, "random_forest_stability_selection.csv"))
@@ -380,13 +416,11 @@ write_l1_stability <- function(x, y, outdir, top_n = 50, l1_alpha = 1, lambda_se
     test_x <- x[split$test, , drop = FALSE]
     test_y <- droplevels(y[split$test])
     if (min(table(y_sub)) < 2) next
-    train_var <- apply(train_x, 2, var, na.rm = TRUE)
-    train_var[!is.finite(train_var)] <- -Inf
-    keep <- order(train_var, decreasing = TRUE)[seq_len(min(top_var_n, ncol(train_x)))]
-    imputed <- impute_from_training(train_x[, keep, drop = FALSE], test_x[, keep, drop = FALSE])
+    imputed <- ml_partition(train_x, test_x, top_var_n)
+
     cv_settings <- resolve_l1_folds(y_sub, cv_folds, allow_small_sample = TRUE)
     foldid <- make_stratified_foldid(y_sub, cv_settings$nfolds, seed + i)
-    fit <- fit_l1_cv(imputed$train, y_sub, l1_alpha, lambda_selection, foldid, grouped = FALSE)
+    fit <- fit_l1_cv(train_x, y_sub, l1_alpha, lambda_selection, foldid, grouped = FALSE, top_var_n = top_var_n)
     pred <- as.vector(predict(fit, imputed$test, s = lambda_selection, type = "class"))
     recalls <- diag(table(factor(test_y, levels = levels(y_sub)), factor(pred, levels = levels(y_sub)))) / rowSums(table(factor(test_y, levels = levels(y_sub)), factor(pred, levels = levels(y_sub))))
     performance[[i]] <- data.frame(Resample = i, TrainSamples = length(split$train), TestSamples = length(split$test), Accuracy = mean(pred == test_y), BalancedAccuracy = mean(recalls, na.rm = TRUE), RequestedCVFolds = cv_folds, EffectiveCVFolds = cv_settings$nfolds, stringsAsFactors = FALSE)
@@ -399,14 +433,15 @@ write_l1_stability <- function(x, y, outdir, top_n = 50, l1_alpha = 1, lambda_se
   if (length(freq) == 0) {
     out <- data.frame(ProteinID = character(), SelectionFrequency = numeric(), L1SelectionFrequency = numeric(), StabilityScore = numeric(), Repeats = integer(), stringsAsFactors = FALSE)
   } else {
-    out <- data.frame(ProteinID = names(freq), SelectionFrequency = as.numeric(freq), L1SelectionFrequency = as.numeric(freq) * frequency_weight, StabilityScore = as.numeric(freq) * frequency_weight, Repeats = repeats, stringsAsFactors = FALSE)
+    # 两个频率字段均保留原始比例，只有评分字段使用权重。
+    out <- data.frame(ProteinID = names(freq), SelectionFrequency = as.numeric(freq), L1SelectionFrequency = as.numeric(freq), StabilityScore = as.numeric(freq) * frequency_weight, Repeats = repeats, stringsAsFactors = FALSE)
   }
   data.table::fwrite(out, file.path(outdir, "l1_stability_selection.csv"))
   data.table::fwrite(dplyr::bind_rows(performance), file.path(outdir, "l1_stability_resample_performance.csv"))
   invisible(out)
 }
 
-run_random_forest_selection <- function(mat, group_info, outdir, top_n = 50, rf_ntree = 500, seed = 123, split_mode = "auto", train_prop = 0.7, rf_mtry = NA, allow_small_sample = FALSE, stability_repeats = 50, stability_sample_fraction = 0.8, stability_top_var_n = 200, stability_top20_weight = 0.35, stability_top50_weight = 0.25, stability_gini_weight = 0.10, stability_split_plan = NULL) {
+run_random_forest_selection <- function(mat, group_info, outdir, top_n = 50, rf_ntree = 500, seed = 123, split_mode = "auto", train_prop = 0.7, rf_mtry = NA, allow_small_sample = FALSE, stability_repeats = 50, stability_sample_fraction = 0.8, stability_top_var_n = 200, stability_top20_weight = 0.35, stability_top50_weight = 0.25, stability_gini_weight = 0.10, stability_split_plan = NULL, abundance_mode = "log2p1") {
   stability <- getOption("proteopostz.stability", list())$rf %||% list()
   stability_repeats <- stability$repeats %||% stability_repeats
   stability_sample_fraction <- stability$sample_fraction %||% stability_sample_fraction
@@ -415,28 +450,33 @@ run_random_forest_selection <- function(mat, group_info, outdir, top_n = 50, rf_
   stability_top50_weight <- stability$top50_weight %||% stability_top50_weight
   stability_gini_weight <- stability$gini_weight %||% stability_gini_weight
   dir.create(outdir, showWarnings = FALSE, recursive = TRUE)
-  ml <- prepare_ml_input(mat, group_info)
+  ml <- prepare_ml_input(mat, group_info, abundance_mode)
   x <- ml$x
   y <- ml$y
   class_n <- check_ml_sample_policy(y, "Random forest", allow_small_sample, strict_min_per_class = 6, exploratory_min_per_class = 2)
   training <- resolve_ml_training(y, split_mode, train_prop, seed, min_train_per_class = 2, min_test_per_class = 1, label = "Random forest", allow_small_sample = allow_small_sample, train_test_min_per_class = 8)
   mtry <- parse_auto_integer(rf_mtry, NA_integer_)
-  if (!is.na(mtry)) mtry <- min(mtry, ncol(x))
+  main <- ml_partition(x[training$train, , drop = FALSE], x[training$test, , drop = FALSE])
+  if (!is.na(mtry)) mtry <- min(mtry, ncol(main$train))
   set.seed(seed)
-  rf_args <- list(x = x[training$train, , drop = FALSE], y = droplevels(y[training$train]), ntree = rf_ntree, importance = TRUE)
+  rf_args <- list(x = main$train, y = droplevels(y[training$train]), ntree = rf_ntree, importance = TRUE)
   if (!is.na(mtry)) rf_args$mtry <- mtry
   rf <- do.call(randomForest::randomForest, rf_args)
-  write_rf_evaluation(x, y, training, rf_args, rf, outdir, seed)
+  write_rf_evaluation(x, y, training, rf_args, rf, outdir, seed, main$test)
   imp_mat <- randomForest::importance(rf)
   importance_col <- if ("MeanDecreaseGini" %in% colnames(imp_mat)) "MeanDecreaseGini" else tail(colnames(imp_mat), 1)
   imp <- data.frame(ProteinID = rownames(imp_mat), RFImportance = imp_mat[, importance_col], row.names = NULL) |>
     dplyr::arrange(dplyr::desc(RFImportance))
   data.table::fwrite(imp, file.path(outdir, "random_forest_importance.csv"))
-  stability_input <- prepare_stability_input(mat, group_info)
+  stability_input <- list(x = x[training$train, , drop = FALSE], y = droplevels(y[training$train]))
   stability <- write_rf_stability(stability_input$x, stability_input$y, outdir, top_n = top_n, rf_ntree = rf_ntree, mtry = mtry, seed = seed, repeats = stability_repeats, sample_fraction = stability_sample_fraction, top_var_n = stability_top_var_n, top20_weight = stability_top20_weight, top50_weight = stability_top50_weight, gini_weight = stability_gini_weight, split_plan = stability_split_plan)
   write_ml_settings(outdir, list(
+    AbundanceTransformation = abundance_mode,
     Analysis = "Random forest",
+    StabilityForestSeed = "(RandomSeed + 3000 + resample - 1) mod 2147483647; resample starts at 1",
     RandomSeed = seed,
+    Preprocessing = "Training partition only: 50% validity, protein median; refit in each fold and resample",
+    StabilityAndCVScope = if (length(training$test)) "Training samples only" else "All eligible samples",
     SplitMode = training$mode,
     TrainingSetProportion = train_prop,
     SamplesPerGroup = format_class_counts(class_n),
@@ -493,7 +533,7 @@ resolve_l1_folds <- function(y_train, requested = "Auto", allow_small_sample = F
   list(nfolds = nfolds, grouped = !allow_small_sample && fold_size >= 3)
 }
 
-run_l1_selection <- function(mat, group_info, outdir, top_n = 50, l1_alpha = 1, seed = 123, split_mode = "auto", train_prop = 0.7, lambda_selection = "lambda.1se", cv_folds = "Auto", allow_small_sample = FALSE, stability_repeats = 50, stability_sample_fraction = 0.8, stability_top_var_n = 200, stability_frequency_weight = 1, stability_split_plan = NULL) {
+run_l1_selection <- function(mat, group_info, outdir, top_n = 50, l1_alpha = 1, seed = 123, split_mode = "auto", train_prop = 0.7, lambda_selection = "lambda.1se", cv_folds = "Auto", allow_small_sample = FALSE, stability_repeats = 50, stability_sample_fraction = 0.8, stability_top_var_n = 200, stability_frequency_weight = 1, stability_split_plan = NULL, abundance_mode = "log2p1") {
   stability <- getOption("proteopostz.stability", list())$l1 %||% list()
   stability_repeats <- stability$repeats %||% stability_repeats
   stability_sample_fraction <- stability$sample_fraction %||% stability_sample_fraction
@@ -501,7 +541,7 @@ run_l1_selection <- function(mat, group_info, outdir, top_n = 50, l1_alpha = 1, 
   stability_frequency_weight <- stability$frequency_weight %||% stability_frequency_weight
   dir.create(outdir, showWarnings = FALSE, recursive = TRUE)
   lambda_selection <- match.arg(lambda_selection, c("lambda.1se", "lambda.min"))
-  ml <- prepare_ml_input(mat, group_info)
+  ml <- prepare_ml_input(mat, group_info, abundance_mode)
   x <- ml$x
   y <- ml$y
   class_n <- check_ml_sample_policy(y, "L1 feature selection", allow_small_sample, strict_min_per_class = 6, exploratory_min_per_class = 4)
@@ -522,7 +562,7 @@ run_l1_selection <- function(mat, group_info, outdir, top_n = 50, l1_alpha = 1, 
   } else {
     eval(cv_expr)
   }
-  write_l1_evaluation(x, y, training, l1_alpha, lambda_selection, nfolds, outdir, seed)
+  write_l1_evaluation(x, y, training, l1_alpha, lambda_selection, nfolds, outdir, seed, cv)
   coef_df <- extract_l1_coefficients(cv, lambda_selection, levels(y_train)) |>
     dplyr::filter(ProteinID != "(Intercept)", Coefficient != 0)
   data.table::fwrite(coef_df, file.path(outdir, "l1_nonzero_coefficients.csv"))
@@ -531,15 +571,18 @@ run_l1_selection <- function(mat, group_info, outdir, top_n = 50, l1_alpha = 1, 
     dplyr::summarise(L1Score = sum(abs(Coefficient)), NonzeroClasses = dplyr::n(), .groups = "drop") |>
     dplyr::arrange(dplyr::desc(L1Score))
   data.table::fwrite(scores, file.path(outdir, "l1_feature_scores.csv"))
-  stability_input <- prepare_stability_input(mat, group_info)
+  stability_input <- list(x = x[training$train, , drop = FALSE], y = droplevels(y[training$train]))
   stability <- write_l1_stability(stability_input$x, stability_input$y, outdir, top_n = top_n, l1_alpha = l1_alpha, lambda_selection = lambda_selection, seed = seed, repeats = stability_repeats, sample_fraction = stability_sample_fraction, top_var_n = stability_top_var_n, frequency_weight = stability_frequency_weight, split_plan = stability_split_plan, cv_folds = cv_folds)
   top <- head(stability$ProteinID, min(top_n, nrow(stability)))
   data.table::fwrite(data.frame(ProteinID = top), file.path(outdir, paste0("top", length(top), "_l1_features.csv")))
   if (length(top) > 0) write_matrix_csv(mat[top, , drop = FALSE], file.path(outdir, paste0("top", length(top), "_l1_feature_quantity_matrix.csv")))
   write_ml_settings(outdir, list(
+    AbundanceTransformation = abundance_mode,
     Analysis = "L1 feature selection",
     RandomSeed = seed,
     SplitMode = training$mode,
+    Preprocessing = "Training partition only: 50% validity, protein median; refit in each fold and resample",
+    StabilityAndCVScope = if (length(training$test)) "Training samples only" else "All eligible samples",
     TrainingSetProportion = train_prop,
     SamplesPerGroup = format_class_counts(class_n),
     TrainingSamplesPerGroup = format_class_counts(training$train_class_n),
@@ -568,7 +611,7 @@ run_l1_selection <- function(mat, group_info, outdir, top_n = 50, l1_alpha = 1, 
   top
 }
 
-run_feature_selection <- function(mat, group_info, outdir, top_n = 50, rf_ntree = 500, l1_alpha = 1, seed = 123, split_mode = "auto", train_prop = 0.7, rf_mtry = NA, lambda_selection = "lambda.1se", cv_folds = "Auto", allow_small_sample = FALSE, stability_repeats = 50, stability_sample_fraction = 0.8, stability_top_var_n = 200, stability_rf_top20_weight = 0.35, stability_rf_top50_weight = 0.25, stability_l1_weight = 0.30, stability_gini_weight = 0.10) {
+run_feature_selection <- function(mat, group_info, outdir, top_n = 50, rf_ntree = 500, l1_alpha = 1, seed = 123, split_mode = "auto", train_prop = 0.7, rf_mtry = NA, lambda_selection = "lambda.1se", cv_folds = "Auto", allow_small_sample = FALSE, stability_repeats = 50, stability_sample_fraction = 0.8, stability_top_var_n = 200, stability_rf_top20_weight = 0.35, stability_rf_top50_weight = 0.25, stability_l1_weight = 0.30, stability_gini_weight = 0.10, abundance_mode = "log2p1") {
   stability <- getOption("proteopostz.stability", list())$rfl1 %||% list()
   stability_repeats <- stability$repeats %||% stability_repeats
   stability_sample_fraction <- stability$sample_fraction %||% stability_sample_fraction
@@ -583,13 +626,17 @@ run_feature_selection <- function(mat, group_info, outdir, top_n = 50, rf_ntree 
     l1 = list(repeats = stability_repeats, sample_fraction = stability_sample_fraction, top_var_n = stability_top_var_n)
   ))
   on.exit(options(proteopostz.stability = prior_stability), add = TRUE)
-  stability_input <- prepare_stability_input(mat, group_info)
-  shared_splits <- make_stability_split_plan(stability_input$y, stability_repeats, stability_sample_fraction, seed + 1000)
-  rf_top <- run_random_forest_selection(mat, group_info, outdir, top_n, rf_ntree, seed, split_mode, train_prop, rf_mtry, allow_small_sample, stability_repeats, stability_sample_fraction, stability_top_var_n, stability_rf_top20_weight, stability_rf_top50_weight, stability_gini_weight, shared_splits)
+  labels <- prepare_ml_input(mat, group_info, abundance_mode)$y
+  training <- resolve_ml_training(labels, split_mode, train_prop, seed, min_train_per_class = 3,
+                                  allow_small_sample = allow_small_sample)
+  shared_splits <- make_stability_split_plan(droplevels(labels[training$train]), stability_repeats, stability_sample_fraction, seed + 1000)
+
+  rf_top <- run_random_forest_selection(mat, group_info, outdir, top_n, rf_ntree, seed, split_mode, train_prop, rf_mtry, allow_small_sample, stability_repeats, stability_sample_fraction, stability_top_var_n, stability_rf_top20_weight, stability_rf_top50_weight, stability_gini_weight, shared_splits, abundance_mode = abundance_mode)
   if (length(rf_top) < 2) stop("RF + L1 combined requires at least 2 RF-selected candidate proteins before running the L1 stage.")
-  l1_top <- run_l1_selection(mat, group_info, outdir, top_n, l1_alpha, seed, split_mode, train_prop, lambda_selection, cv_folds, allow_small_sample, stability_repeats, stability_sample_fraction, stability_top_var_n, stability_l1_weight, shared_splits)
-  rf_stability <- data.table::fread(file.path(outdir, "random_forest_stability_selection.csv"), data.table = FALSE)
-  l1_stability <- data.table::fread(file.path(outdir, "l1_stability_selection.csv"), data.table = FALSE)
+  l1_top <- run_l1_selection(mat, group_info, outdir, top_n, l1_alpha, seed, split_mode, train_prop, lambda_selection, cv_folds, allow_small_sample, stability_repeats, stability_sample_fraction, stability_top_var_n, stability_l1_weight, shared_splits, abundance_mode = abundance_mode)
+  rf_stability <- data.table::fread(file.path(outdir, "random_forest_stability_selection.csv"), data.table = FALSE, colClasses = c(ProteinID = "character"))
+  l1_stability <- data.table::fread(file.path(outdir, "l1_stability_selection.csv"), data.table = FALSE, colClasses = c(ProteinID = "character"))
+  if (!nrow(l1_stability)) l1_stability <- data.frame(ProteinID = character(), L1SelectionFrequency = numeric())
   ids <- unique(c(rf_stability$ProteinID, l1_stability$ProteinID))
   combined <- data.frame(ProteinID = ids, stringsAsFactors = FALSE) |>
     dplyr::left_join(rf_stability[, c("ProteinID", "RFTop20Frequency", "RFTop50Frequency", "MeanDecreaseGini", "MeanDecreaseGiniScaled")], by = "ProteinID") |>
@@ -603,7 +650,11 @@ run_feature_selection <- function(mat, group_info, outdir, top_n = 50, rf_ntree 
   data.table::fwrite(data.frame(ProteinID = top, CombinedRank = seq_along(top), StabilityScore = combined$StabilityScore[match(top, combined$ProteinID)], stringsAsFactors = FALSE), file.path(outdir, "combined_feature_summary.csv"))
   if (length(top) > 0) write_matrix_csv(mat[top, , drop = FALSE], file.path(outdir, paste0("top", length(top), "_rf_l1_union_quantity_matrix.csv")))
   write_ml_settings(outdir, list(
+    AbundanceTransformation = abundance_mode,
     Analysis = "RF + L1 combined feature selection",
+    L1SelectionFrequencyDefinition = "Unweighted selection count / repeats; L1 weight applied once in combined score",
+    SplitMode = training$mode,
+    StabilityAndCVScope = if (length(training$test)) "Training samples only" else "All eligible samples",
     RandomSeed = seed,
     TrainingSetProportion = train_prop,
     StabilitySelectionRepeats = stability_repeats,
@@ -618,7 +669,7 @@ run_feature_selection <- function(mat, group_info, outdir, top_n = 50, rf_ntree 
     L1Alpha = l1_alpha,
     LambdaSelection = lambda_selection,
     RequestedCVFolds = cv_folds,
-    L1Family = resolve_l1_family(stability_input$y),
+    L1Family = resolve_l1_family(labels),
     FinalTopN = top_n,
     CandidateRule = "At least one RF Top20, RF Top50, L1 frequency, or positive MeanGini contribution"
   ))

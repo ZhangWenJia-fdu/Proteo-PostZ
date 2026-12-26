@@ -1,5 +1,5 @@
 # Slingshot trajectory and pseudotime analysis
-run_slingshot_pseudotime <- function(mat, group_info, outdir, reduction = c("PCA", "UMAP"), start_group = NULL, end_group = NULL, width = 3.3, height = 3.3, palette = "npg", n_neighbors = 10, min_dist = 0.1, seed = 123, top_n = 50, heatmap_width = 4.17, heatmap_height = 5.56) {
+run_slingshot_pseudotime <- function(mat, group_info, outdir, reduction = c("PCA", "UMAP"), start_group = NULL, end_group = NULL, width = 3.3, height = 3.3, palette = "npg", n_neighbors = 10, min_dist = 0.1, seed = 123, top_n = 50, heatmap_width = 4.17, heatmap_height = 5.56, abundance_mode = "log2p1") {
   reduction <- match.arg(reduction)
   dir.create(outdir, showWarnings = FALSE, recursive = TRUE)
   missing <- c(
@@ -9,7 +9,7 @@ run_slingshot_pseudotime <- function(mat, group_info, outdir, reduction = c("PCA
     if (!requireNamespace("pheatmap", quietly = TRUE)) "pheatmap" else character()
   )
   if (length(missing) > 0) stop("Slingshot pseudotime requires missing package(s): ", paste(missing, collapse = ", "), ".")
-  used <- preprocess_expr(mat, TRUE, 0.5)
+  used <- prepare_plot_expr(mat, abundance_mode, 0.5)
   if (nrow(used) < 3) stop("Slingshot requires at least three proteins after preprocessing.")
   sample_mat <- t(used)
   sample_groups <- group_info$Group[match(rownames(sample_mat), group_info$Sample)]

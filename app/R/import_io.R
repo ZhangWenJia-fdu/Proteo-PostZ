@@ -360,6 +360,28 @@ id_columns <- function(software) {
   }
 }
 
+# 必须在按列名取值和重排之前检查，避免同名列被重复匹配。
+spectronaut_sample_keys <- function(headers) {
+  keys <- trimws(clean_sample_name(headers, "spectronaut"))
+  bad <- !nzchar(keys) | duplicated(keys) | duplicated(keys, fromLast = TRUE)
+  if (any(bad)) stop("Spectronaut sample names are blank or duplicated after cleaning: ",
+                     paste(head(headers[bad], 6), collapse = " | "), ". Use unique run names.", call. = FALSE)
+  keys
+}
+
+spectronaut_values <- function(raw, headers, keys) {
+  values <- lapply(headers, function(header) {
+    # 沿用首项取值及缺失标志，仅拦截原先会被静默转为 NA 的异常值。
+    x <- take_first(raw[[header]])
+    v <- suppressWarnings(as.numeric(x))
+    bad <- which(!is.na(x) & !is.finite(v))
+    if (length(bad)) stop("Invalid Spectronaut value in ", header, " at data row ", bad[1],
+                          ": ", substr(x[bad[1]], 1, 60), " (", length(bad), " invalid).", call. = FALSE)
+    v
+  })
+  as.data.frame(stats::setNames(values, keys), check.names = FALSE)
+}
+
 extract_protein_data <- function(file, software = c("DIANN", "Spectronaut"), diann_type = c("d", "raw"), row_id = c("protein_name", "gene_name", "accession")) {
   load_required_packages()
   software <- match.arg(software)
@@ -391,12 +413,13 @@ extract_protein_data <- function(file, software = c("DIANN", "Spectronaut"), dia
     icols <- grep("PG\\.IBAQ$", colnames(raw), value = TRUE)
     if (length(qcols) == 0) stop("No Spectronaut PG.Quantity columns were found.")
     if (length(icols) == 0) stop("No Spectronaut PG.IBAQ columns were found.")
-    qmat <- as.data.frame(lapply(raw[, qcols, drop = FALSE], take_numeric), check.names = FALSE)
-    ibaq_mat <- as.data.frame(lapply(raw[, icols, drop = FALSE], take_numeric), check.names = FALSE)
-    colnames(qmat) <- clean_sample_name(colnames(qmat), suffix = "spectronaut")
-    colnames(ibaq_mat) <- clean_sample_name(colnames(ibaq_mat), suffix = "spectronaut")
-    if (!setequal(colnames(qmat), colnames(ibaq_mat))) stop("PG.Quantity and PG.IBAQ sample names do not match.")
-    if (!identical(colnames(qmat), colnames(ibaq_mat))) ibaq_mat <- ibaq_mat[, match(colnames(qmat), colnames(ibaq_mat)), drop = FALSE]
+    qkeys <- spectronaut_sample_keys(qcols)
+    ikeys <- spectronaut_sample_keys(icols)
+    if (!setequal(qkeys, ikeys)) stop("PG.Quantity and PG.IBAQ sample names do not match. Quantity only: ",
+      paste(head(setdiff(qkeys, ikeys)), collapse = ", "), ". IBAQ only: ", paste(head(setdiff(ikeys, qkeys)), collapse = ", "))
+    icols <- icols[match(qkeys, ikeys)]
+    qmat <- spectronaut_values(raw, qcols, qkeys)
+    ibaq_mat <- spectronaut_values(raw, icols, qkeys)
     ident_mat <- ibaq_mat
   }
 
@@ -420,7 +443,9 @@ extract_protein_data <- function(file, software = c("DIANN", "Spectronaut"), dia
   if (!is.null(ibaq_mat)) rownames(ibaq_mat) <- analysis_ids
 
   counts <- make_sample_count_table(quantity, ident)
-  list(raw = raw, meta = meta, quantity = as.matrix(quantity), qualitative = as.matrix(ident), ibaq = if (is.null(ibaq_mat)) NULL else as.matrix(ibaq_mat), counts = counts, software = software, samples = colnames(quantity))
+  list(raw = raw, meta = meta, quantity = as.matrix(quantity), qualitative = as.matrix(ident),
+       sample_column_map = if (software == "Spectronaut") data.frame(Sample = qkeys, Quantity = qcols, IBAQ = icols),
+       ibaq = if (is.null(ibaq_mat)) NULL else as.matrix(ibaq_mat), counts = counts, software = software, samples = colnames(quantity))
 }
 
 clean_dda_sample_name <- function(x, software = c("fragpipe", "proteome_discoverer", "peaks", "maxquant")) {
@@ -861,12 +886,18 @@ extract_dda_protein_data <- function(file, software = c("fragpipe", "proteome_di
   )
 }
 
-load_input_dataset <- function(file, input_family = c("dia", "dda", "standard_matrix"), selected_format = "auto", diann_type = c("d", "raw"), row_id = c("protein_name", "gene_name", "accession"), standard_zero_mode = NULL) {
+load_input_dataset <- function(file, input_family = c("dia", "dda", "standard_matrix"), selected_format = "auto", diann_type = c("d", "raw"), row_id = c("protein_name", "gene_name", "accession"), standard_zero_mode = NULL, standard_accessions = FALSE) {
   input_family <- match.arg(input_family)
   row_id <- match.arg(row_id)
   if (input_family == "standard_matrix") {
     dat <- read_standard_matrix(file, standard_zero_mode)
     dat$input_family <- "standard_matrix"
+    # 声明仅用于富集，不改写共享行注释或定量矩阵。
+    if (isTRUE(standard_accessions)) {
+      dat$standard_accessions <- TRUE
+      pattern <- "^([OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9]([A-Z][A-Z0-9]{2}[0-9]){1,2})(-[1-9][0-9]*)?$"
+      dat$accession_format_exceptions <- sum(!grepl(pattern, dat$meta$AnalysisID, perl = TRUE))
+    }
     dat$format_label <- "Standard quantitative matrix"
     dat$format_evidence <- "User selected standard quantitative matrix input."
     return(dat)

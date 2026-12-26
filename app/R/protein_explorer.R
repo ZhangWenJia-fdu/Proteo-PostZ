@@ -289,16 +289,21 @@ protein_explorer_sample_alignment <- function(data, mat, sample_metadata = NULL)
   list(metadata = meta, matrix_sample_names = matrix_samples)
 }
 
+protein_explorer_axis <- function(long_data) {
+  mode <- as.character(long_data$DisplayScale[[1L]])
+  if (mode == "raw") "Raw abundance" else abundance_labels[[mode]]
+}
+
 protein_explorer_display_values <- function(quantity, display_scale) {
-  display_scale <- match.arg(display_scale, c("log2p1", "raw", "already_log2"))
+  display_scale <- match.arg(display_scale, c("log2p1", "log2_raw", "raw", "already_log2"))
   if (any(!is.na(quantity) & !is.finite(quantity))) stop("Protein Explorer quantity input contains non-finite observed values.")
   if (display_scale %in% c("log2p1", "raw") && any(quantity < 0, na.rm = TRUE)) stop("Raw quantitative values must be non-negative for Protein Explorer display.")
-  out <- if (display_scale == "log2p1") log2(quantity + 1) else quantity
+  out <- if (display_scale == "raw") quantity else transform_abundance(quantity, display_scale)
   if (any(!is.na(out) & !is.finite(out))) stop("Protein Explorer display transform produced non-finite values.")
   out
 }
 
-protein_explorer_long_data <- function(data, analysis_ids, sample_metadata = NULL, display_scale = c("log2p1", "raw", "already_log2")) {
+protein_explorer_long_data <- function(data, analysis_ids, sample_metadata = NULL, display_scale = c("log2p1", "log2_raw", "raw", "already_log2")) {
   display_scale <- match.arg(display_scale)
   mat <- protein_explorer_as_matrix(data)
   meta <- protein_explorer_metadata(data, mat)
@@ -411,7 +416,7 @@ protein_explorer_plot <- function(long_data, mode = c("boxplot_points", "boxplot
     }
   }
   p <- p + ggplot2::scale_fill_manual(values = colors, drop = FALSE) + ggplot2::scale_color_manual(values = colors, drop = FALSE) +
-    theme_sci() + ggplot2::labs(x = NULL, y = unique(as.character(long_data$DisplayScale))[[1L]], fill = "Group", color = "Group")
+    theme_sci() + ggplot2::labs(x = NULL, y = protein_explorer_axis(long_data), fill = "Group", color = "Group")
   attr(p, "protein_explorer_data") <- long_data
   attr(p, "protein_explorer_summary") <- summaries
   attr(p, "protein_explorer_notes") <- unique(notes)
@@ -580,7 +585,7 @@ protein_explorer_panel_plot <- function(long_data, analysis_ids, mode = c("boxpl
     if (nrow(valid_mean)) p <- p + ggplot2::geom_point(data = valid_mean, ggplot2::aes(x = Group, y = Mean), inherit.aes = FALSE, shape = 23, size = 2.0, fill = "white", color = "black")
     if (summary_overlay %in% c("mean_sd", "mean_sem")) { error_col <- if (summary_overlay == "mean_sd") "SD" else "SEM"; e <- summaries[is.finite(summaries$Mean) & is.finite(summaries[[error_col]]), , drop = FALSE]; if (nrow(e)) p <- p + ggplot2::geom_errorbar(data = e, ggplot2::aes(x = Group, ymin = Mean - .data[[error_col]], ymax = Mean + .data[[error_col]]), inherit.aes = FALSE, width = 0.16, linewidth = 0.3) }
   }
-  p <- p + ggplot2::scale_fill_manual(values = colors, drop = FALSE) + ggplot2::scale_color_manual(values = colors, drop = FALSE) + ggplot2::scale_x_discrete(drop = FALSE, labels = ggplot2::label_wrap_gen(width = 14)) + ggplot2::facet_wrap(~PanelLabel, ncol = columns, scales = if (y_scale == "common") "fixed" else "free_y", labeller = ggplot2::labeller(PanelLabel = ggplot2::label_wrap_gen(width = 28))) + theme_sci() + ggplot2::labs(x = NULL, y = if (y_scale == "zscore") "Display-only z-score" else unique(as.character(long_data$DisplayScale))[[1L]], fill = "Group", color = "Group") + ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 25, hjust = 1, vjust = 1, size = 8), strip.text = ggplot2::element_text(size = 8), legend.position = if (length(ids) > 1L) "bottom" else "right", legend.box = "horizontal", panel.spacing = grid::unit(0.9, "lines"), plot.margin = ggplot2::margin(8, 8, 8, 8))
+  p <- p + ggplot2::scale_fill_manual(values = colors, drop = FALSE) + ggplot2::scale_color_manual(values = colors, drop = FALSE) + ggplot2::scale_x_discrete(drop = FALSE, labels = ggplot2::label_wrap_gen(width = 14)) + ggplot2::facet_wrap(~PanelLabel, ncol = columns, scales = if (y_scale == "common") "fixed" else "free_y", labeller = ggplot2::labeller(PanelLabel = ggplot2::label_wrap_gen(width = 28))) + theme_sci() + ggplot2::labs(x = NULL, y = if (y_scale == "zscore") "Display-only z-score" else protein_explorer_axis(long_data), fill = "Group", color = "Group") + ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 25, hjust = 1, vjust = 1, size = 8), strip.text = ggplot2::element_text(size = 8), legend.position = if (length(ids) > 1L) "bottom" else "right", legend.box = "horizontal", panel.spacing = grid::unit(0.9, "lines"), plot.margin = ggplot2::margin(8, 8, 8, 8))
   attr(p, "protein_explorer_panel_data") <- plot_data
   attr(p, "protein_explorer_panel_summary") <- summaries
   attr(p, "protein_explorer_panel_notes") <- unique(notes)
@@ -641,7 +646,8 @@ protein_explorer_test_values <- function(long_data, analysis_id, group) {
   list(all = d, finite = d[is.finite(d$DisplayValue), , drop = FALSE])
 }
 
-protein_explorer_raw_ratio <- function(a, b) {
+protein_explorer_raw_ratio <- function(a, b, scale = "raw") {
+  if (scale == "already_log2") return(list(value = NA_real_, reason = "Raw mean ratio unavailable for already-log2 input."))
   a <- a[is.finite(a)]; b <- b[is.finite(b)]
   mean_a <- if (length(a) > 0L) mean(a) else NA_real_; mean_b <- if (length(b) > 0L) mean(b) else NA_real_
   if (!is.finite(mean_a) || !is.finite(mean_b) || mean_a <= 0 || mean_b <= 0) return(list(value = NA_real_, reason = "Raw mean ratio is unavailable because both corresponding raw means must be finite and > 0; no pseudocount was added."))
@@ -665,7 +671,7 @@ protein_explorer_unpaired_test <- function(long_data, group_a, group_b, analysis
   if (identical(group_a, group_b)) return(protein_explorer_not_testable(analysis_id, group_a, group_b, scale, "Welch t-test", "The two selected groups must be different.", length(a), length(b)))
   if (length(a) < 2L || length(b) < 2L) return(protein_explorer_not_testable(analysis_id, group_a, group_b, scale, "Welch t-test", "Welch t-test requires at least 2 finite observed samples in each selected group.", length(a), length(b)))
   fit <- tryCatch(stats::t.test(b, a, alternative = "two.sided", paired = FALSE, var.equal = FALSE), error = function(e) e)
-  effect <- mean(b) - mean(a); ratio <- protein_explorer_raw_ratio(protein_explorer_test_values(long_data, analysis_id, group_a)$finite$Quantity, protein_explorer_test_values(long_data, analysis_id, group_b)$finite$Quantity)
+  effect <- mean(b) - mean(a); ratio <- protein_explorer_raw_ratio(protein_explorer_test_values(long_data, analysis_id, group_a)$finite$Quantity, protein_explorer_test_values(long_data, analysis_id, group_b)$finite$Quantity, scale)
   if (inherits(fit, "error") || !is.finite(fit$p.value)) return(protein_explorer_not_testable(analysis_id, group_a, group_b, scale, "Welch t-test", if (inherits(fit, "error")) conditionMessage(fit) else "Welch t-test returned a non-finite P-value for these observations.", length(a), length(b)))
   data.frame(AnalysisID = analysis_id, GroupA = group_a, GroupB = group_b, TestMethod = "Welch t-test", Scale = scale,
     Effect = effect, EffectType = "mean_difference", RawLog2MeanRatio = ratio$value, Statistic = unname(fit$statistic), DF = unname(fit$parameter),
@@ -695,7 +701,7 @@ protein_explorer_paired_test <- function(long_data, group_a, group_b, analysis_i
   if (complete_n < 3L) return(protein_explorer_not_testable(analysis_id, group_a, group_b, scale, "Explorer true paired t-test", paste0("At least 3 complete observed Subject pairs are required; found ", complete_n, ". Incomplete pairs were excluded without imputation."), sum(is.finite(a$DisplayValue)), sum(is.finite(b$DisplayValue)), complete_n, length(subjects), incomplete_n, unmatched_n))
   av <- pa$DisplayValue[complete]; bv <- pb$DisplayValue[complete]
   fit <- tryCatch(stats::t.test(bv, av, alternative = "two.sided", paired = TRUE), error = function(e) e)
-  ratio <- protein_explorer_raw_ratio(pa$Quantity[complete], pb$Quantity[complete])
+  ratio <- protein_explorer_raw_ratio(pa$Quantity[complete], pb$Quantity[complete], scale)
   if (inherits(fit, "error") || !is.finite(fit$p.value)) return(protein_explorer_not_testable(analysis_id, group_a, group_b, scale, "Explorer true paired t-test", if (inherits(fit, "error")) conditionMessage(fit) else "Paired t-test returned a non-finite P-value for these observations.", sum(is.finite(a$DisplayValue)), sum(is.finite(b$DisplayValue)), complete_n, length(subjects), incomplete_n, unmatched_n))
   pairs <- data.frame(Subject = subjects, GroupA_Value = pa$DisplayValue, GroupB_Value = pb$DisplayValue, CompleteObservedPair = complete, stringsAsFactors = FALSE)
   result <- data.frame(AnalysisID = analysis_id, GroupA = group_a, GroupB = group_b, TestMethod = "Explorer true paired t-test", Scale = scale,

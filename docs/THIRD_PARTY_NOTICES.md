@@ -8,6 +8,14 @@ holds the rights.
 See the [original component licenses](SOFTWARE_LICENSE.md),
 [source availability](SOURCE_AVAILABILITY.md).
 
+## V2.3.0 Fuzzy C-means runtime
+
+The FCM feature calls `e1071::cmeans()` from e1071 1.7-17 under its GPL-3
+license option. e1071 imports proxy. The Windows package includes CRAN's Windows
+R 4.5 binary of proxy 0.4-29 under its GPL-3 option. Both packages declare
+`GPL-2 | GPL-3`. See the [dependency guide](../DEPENDENCIES_v2.3.0.md) and
+[source records](SOURCE_AVAILABILITY.md#third-party-source-and-build-materials).
+
 ## Included license materials
 
 - Portable R 4.5.1 includes its `COPYING`, `doc/COPYING`, `doc/COPYRIGHTS`, and
@@ -45,9 +53,29 @@ See the [original component licenses](SOFTWARE_LICENSE.md),
   table build dates were 2026-06-26 for reviewed human (9606) and mouse (10090)
   and 2026-06-28 for C. elegans (6239, including unreviewed entries). The upstream
   UniProtKB release identifiers could not be recovered. See the
-  [annotation generator](https://github.com/ZhangWenJia-fdu/Proteo-PostZ/blob/v2.2.1/tools/fetch_reviewed_uniprot_annotations.R) in the V2.2.1 source tree.
+  [annotation generator](https://github.com/ZhangWenJia-fdu/Proteo-PostZ/blob/v2.3.0/tools/fetch_reviewed_uniprot_annotations.R) in the V2.3.0 source tree.
   [UniProt data terms](https://www.uniprot.org/help/license) ·
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+- Bundled offline ORA resource packs (`resources/ora/`, 12 `.zip` bundles, ~15.39 MiB,
+  not auto-selected):
+  - **Gene Ontology (GO) `2026-08-05` (`go-basic.obo releases/2026-07-26`)**:
+    Human (`9606`), Mouse (`10090`), and *C. elegans* (`6239`) BP, MF, and CC
+    (9 bundles, `CC-BY-4.0`). Built from official GO GAF 2.2 / GPI 2.0 UniProtKB
+    annotations using same-namespace `is_a` + `part_of` transitive closure
+    (`regulates` excluded), excluding all `NOT` qualifiers and `ND` evidence,
+    and mapping isoform identifiers to canonical UniProt accessions.
+    Source: https://release.geneontology.org/2026-08-05/ ·
+    [GO license & citation](https://geneontology.org/docs/go-citation-policy/) ·
+    [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
+  - **Reactome `v96`**: Human (`9606`, direct annotations `TAS + IEA`), Mouse
+    (`10090`, **orthology-inferred `IEA` only**), and *C. elegans* (`6239`,
+    **orthology-inferred `IEA` only**) UniProt-to-pathway mappings (3 bundles,
+    `CC0 1.0`). Mouse and *C. elegans* bundles are explicitly labeled as
+    `[orthology-inferred]` in the GUI, manifest, and exports.
+    Source: https://reactome.org/download-data ·
+    [Reactome license](https://reactome.org/license) ·
+    [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)
+  - **KEGG** data are **not** bundled with ProteoPostZ.
 
 For the local Windows installation, the package inventory and third-party
 notices are under `docs/` and the original runtime notices under `portable/`.

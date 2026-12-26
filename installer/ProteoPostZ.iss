@@ -7,13 +7,13 @@
 [Setup]
 AppId={{FA63A50E-0769-454C-AB61-352E1868B497}
 AppName=ProteoPostZ
-AppVersion=2.2.1
-AppVerName=ProteoPostZ V2.2.1
+AppVersion=2.3.0
+AppVerName=ProteoPostZ V2.3.0
 AppPublisher=Wenjia Zhang
 AppPublisherURL=https://github.com/ZhangWenJia-fdu/Proteo-PostZ
-VersionInfoVersion=2.2.1.0
+VersionInfoVersion=2.3.0.0
 VersionInfoProductName=ProteoPostZ
-VersionInfoDescription=ProteoPostZ V2.2.1 Setup
+VersionInfoDescription=ProteoPostZ V2.3.0 Setup
 DefaultDirName={autopf}\ProteoPostZ
 DefaultGroupName=ProteoPostZ
 DisableProgramGroupPage=yes
@@ -23,7 +23,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.19045
 PrivilegesRequired=admin
 OutputDir={#ArtifactDir}
-OutputBaseFilename=ProteoPostZ_v2.2.1_windows_x64_setup
+OutputBaseFilename=ProteoPostZ_v2.3.0_windows_x64_setup
 Compression=lzma2/normal
 SolidCompression=yes
 WizardStyle=modern

@@ -557,7 +557,7 @@ fit_da_limma <- function(da_input, design_report, contrasts, run_id = "RUN001",
   full_fit <- if (subject_missing) NULL else limma::lmFit(y, design_matrix)
   sample_table <- design_report$sample_table[match(included, design_report$sample_table$SampleID), , drop = FALSE]
   feature_meta <- da_feature_metadata(da_input, eligible)
-  effect_type <- if (is.list(da_input) && identical(da_input$scale, "already_log2")) "modeled_log2_difference" else "modeled_log2p1_difference"
+  effect_type <- if (is.list(da_input) && isTRUE(da_input$scale %in% c("already_log2", "raw_log2"))) "modeled_log2_difference" else "modeled_log2p1_difference"
   effect_scale <- if (effect_type == "modeled_log2_difference") "log2" else "log2p1"
   contrast_rows <- native_rows <- list(); route_rows <- list()
   for (spec in contrasts) {

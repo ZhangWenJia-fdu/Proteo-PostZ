@@ -1,15 +1,19 @@
 # Differential analysis and Volcano plotting
-run_volcano <- function(mat, group_info, group_a, group_b, out_pdf, out_csv, log2fc_cutoff = 1, adj_p_cutoff = 0.05, raw_p_cutoff = 0.05, fc_method = c("log2_then_diff", "ratio_then_log2"), test_method = c("limma", "ttest"), sig_metric = c("adj_p", "raw_p"), width = 3.3, height = 3.3) {
+run_volcano <- function(mat, group_info, group_a, group_b, out_pdf, out_csv, log2fc_cutoff = 1, adj_p_cutoff = 0.05, raw_p_cutoff = 0.05, fc_method = c("log2_then_diff", "ratio_then_log2"), test_method = c("limma", "ttest"), sig_metric = c("adj_p", "raw_p"), width = 3.3, height = 3.3, abundance_mode = "log2p1", include_scales = FALSE) {
   fc_method <- match.arg(fc_method)
   test_method <- match.arg(test_method)
   sig_metric <- match.arg(sig_metric)
-  used_log2 <- log2(mat + 1)
+  if (abundance_mode == "already_log2" && fc_method == "ratio_then_log2")
+    stop("Raw mean ratio requires raw input. Choose mean difference for Already log2.")
+  selected <- group_info$Sample[group_info$Group %in% c(group_a, group_b)]
+  used_log2 <- transform_abundance(mat[, intersect(colnames(mat), selected), drop = FALSE], abundance_mode)
   a <- intersect(group_info$Sample[group_info$Group == group_a], colnames(used_log2)); b <- intersect(group_info$Sample[group_info$Group == group_b], colnames(used_log2))
   if (length(a) < 2 || length(b) < 2) stop("Volcano requires at least two samples in each selected group.")
   mean_a_log2 <- rowMeans(used_log2[, a, drop = FALSE], na.rm = TRUE)
   mean_b_log2 <- rowMeans(used_log2[, b, drop = FALSE], na.rm = TRUE)
   mean_a_raw <- rowMeans(mat[, a, drop = FALSE], na.rm = TRUE)
   mean_b_raw <- rowMeans(mat[, b, drop = FALSE], na.rm = TRUE)
+  if (abundance_mode == "already_log2") mean_a_raw[] <- mean_b_raw[] <- NA_real_
   log2fc <- if (fc_method == "log2_then_diff") {
     mean_b_log2 - mean_a_log2
   } else {
@@ -53,10 +57,16 @@ run_volcano <- function(mat, group_info, group_a, group_b, out_pdf, out_csv, log
   res$SignificanceMetric <- if (sig_metric == "adj_p") "BH-adjusted p value" else "p value"
   res$SignificanceValue <- sig_values
   res$Regulation <- dplyr::case_when(!is.na(sig_values) & sig_values < sig_cutoff & res$log2FC >= log2fc_cutoff ~ "Up", !is.na(sig_values) & sig_values < sig_cutoff & res$log2FC <= -log2fc_cutoff ~ "Down", TRUE ~ "NotSig")
+  effect_label <- if (fc_method == "ratio_then_log2") "log2(raw mean ratio)" else
+    if (abundance_mode == "log2p1") "Mean difference: log2(x + 1)" else "Mean difference: log2(x)"
+  if (include_scales || abundance_mode != "log2p1") {
+    res$TestScale <- abundance_labels[[abundance_mode]]
+    res$EffectScale <- effect_label
+  }
   data.table::fwrite(res, out_csv)
   plot_df <- res
   plot_df$NegLog10Significance <- -log10(plot_df$SignificanceValue)
-  p <- ggplot2::ggplot(plot_df, ggplot2::aes(log2FC, NegLog10Significance, color = Regulation)) + ggplot2::geom_point(size = 1.2, alpha = 0.75, na.rm = TRUE) + ggplot2::geom_vline(xintercept = c(-log2fc_cutoff, log2fc_cutoff), linetype = "dashed") + ggplot2::geom_hline(yintercept = -log10(sig_cutoff), linetype = "dashed") + ggplot2::scale_color_manual(values = c(Up = "#B2182B", Down = "#2166AC", NotSig = "grey75")) + theme_sci() + ggplot2::labs(x = "log2FC", y = paste0("-log10(", sig_label, ")"))
+  p <- ggplot2::ggplot(plot_df, ggplot2::aes(log2FC, NegLog10Significance, color = Regulation)) + ggplot2::geom_point(size = 1.2, alpha = 0.75, na.rm = TRUE) + ggplot2::geom_vline(xintercept = c(-log2fc_cutoff, log2fc_cutoff), linetype = "dashed") + ggplot2::geom_hline(yintercept = -log10(sig_cutoff), linetype = "dashed") + ggplot2::scale_color_manual(values = c(Up = "#B2182B", Down = "#2166AC", NotSig = "grey75")) + theme_sci() + ggplot2::labs(x = effect_label, y = paste0("-log10(", sig_label, ")"), caption = paste("Test scale:", abundance_labels[[abundance_mode]]))
   ggplot2::ggsave(out_pdf, p, width = width, height = height)
 }
 

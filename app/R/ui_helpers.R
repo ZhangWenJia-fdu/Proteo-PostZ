@@ -112,39 +112,114 @@ clean_group_suffix <- function(x) {
 venn_note <- uiOutput("venn_note")
 upset_note <- uiOutput("upset_note")
 
-ml_common_inputs <- function(prefix) {
-  tagList(
-    numericInput(paste0(prefix, "_seed"), "Random seed", 123, min = 1, step = 1),
-    selectInput(paste0(prefix, "_split_mode"), "Train/test split mode", choices = split_mode_choices, selected = "auto"),
-    numericInput(paste0(prefix, "_train_prop"), "Training set proportion", 0.7, min = 0.1, max = 0.95, step = 0.05),
-    checkboxInput(paste0(prefix, "_small_sample"), "Allow small-sample exploratory ML", FALSE),
-    div(class = "small-note", "Default strict mode requires at least 6 samples per group for ML; train/test split requires at least 8 per group. Small-sample mode is exploratory only.")
-  )
+# Page 4 的面板只切换可见性，保留原有输入、预览和分析状态。
+# 各工作区共用分隔线和预览工具，分栏尺寸仅保留在当前页面。
+panel_divider <- function() {
+  div(class = "wb-divider", role = "separator", tabindex = "0",
+      title = "Drag or use arrow keys. Double-click to reset.", `aria-label` = "Resize panels")
 }
 
-stability_inputs <- function(prefix, mode = c("rf", "l1", "rfl1")) {
-  mode <- match.arg(mode)
-  controls <- list(
-    numericInput(paste0(prefix, "_stability_repeats"), "Stability selection repeats", 50, min = 1, max = 1000, step = 1),
-    numericInput(paste0(prefix, "_stability_top_var_n"), "Stability prefilter: top variance features", 200, min = 10, step = 10)
-  )
-  if (mode == "rf") controls <- c(controls, list(
-    numericInput(paste0(prefix, "_stability_top20_weight"), "Stability weight: RF top 20 frequency", 0.35, min = 0, max = 1, step = 0.05),
-    numericInput(paste0(prefix, "_stability_top50_weight"), "Stability weight: RF top 50 frequency", 0.25, min = 0, max = 1, step = 0.05),
-    numericInput(paste0(prefix, "_stability_gini_weight"), "Stability weight: mean Gini", 0.10, min = 0, max = 1, step = 0.05)
-  ))
-  if (mode == "rfl1") controls <- c(controls, list(
-    numericInput(paste0(prefix, "_stability_rf_top20_weight"), "Stability weight: RF top 20 frequency", 0.35, min = 0, max = 1, step = 0.05),
-    numericInput(paste0(prefix, "_stability_rf_top50_weight"), "Stability weight: RF top 50 frequency", 0.25, min = 0, max = 1, step = 0.05),
-    numericInput(paste0(prefix, "_stability_l1_weight"), "Stability weight: L1 selection frequency", 0.30, min = 0, max = 1, step = 0.05),
-    numericInput(paste0(prefix, "_stability_gini_weight"), "Stability weight: mean Gini", 0.10, min = 0, max = 1, step = 0.05)
-  ))
-  note <- switch(mode,
-    rf = "Each repeat uses the selected training proportion for a stratified split. RF features are ranked by selection frequency and mean Gini stability.",
-    l1 = "Each repeat uses the selected training proportion for a stratified split. L1 features are ranked by how often they are selected.",
-    rfl1 = "Each repeat uses the selected training proportion for a stratified split. The four weights determine how RF and L1 stability measures contribute to the combined feature score; their total should be 1."
-  )
-  tagList(controls, div(class = "small-note", note))
+panel_tools <- function() {
+  tagList(
+    tags$button(type = "button", class = "wb-reset btn btn-sm btn-outline-secondary",
+      title = "Reset layout", `aria-label` = "Reset layout", disabled = NA, "↺"),
+    tags$button(type = "button", class = "wb-expand btn btn-sm btn-outline-secondary",
+      `aria-expanded` = "false", "Full screen"))
+}
+
+p4_group <- function(title, ..., expanded = FALSE) {
+  tags$details(open = if (expanded) NA else NULL,
+    tags$summary(title), div(class = "p4-fields", ...))
+}
+
+p4_ml_settings <- function(id) {
+  has_rf <- id != "l1"
+  has_l1 <- id != "rf"
+  weight <- function(key, label, value) {
+    numericInput(paste0(id, "_stability_", key, "_weight"), label, value, min = 0, max = 1, step = 0.05)
+  }
+  rf_prefix <- if (id == "rfl1") "rf_" else ""
+  tagList(
+    div(class = "p4-fields",
+      div(class = "p4-wide", abundance_input(id)),
+      selectInput(paste0(id, "_split_mode"), "Train/test split mode", choices = split_mode_choices, selected = "auto"),
+      numericInput(paste0(id, "_seed"), "Random seed", 123, min = 1, step = 1),
+      numericInput(paste0(id, "_train_prop"), "Training proportion", 0.7, min = 0.1, max = 0.95, step = 0.05),
+      numericInput(paste0(id, "_top"), "Top features", 50, min = 5),
+      div(class = "p4-wide",
+        checkboxInput(paste0(id, "_small_sample"), "Allow small-sample exploratory ML", FALSE),
+        div(class = "p4-warning", "Exploratory only. No independent test set."),
+        tags$details(class = "p4-help", tags$summary("Sample requirements"),
+          "Strict mode requires at least 6 samples per group and an independent split requires 8. Resampling and inner folds must also be feasible."))),
+    p4_group("Model parameters",
+      if (has_rf) numericInput(paste0(id, "_ntree"), "RF trees (ntree)", 500, min = 50),
+      if (has_rf) textInput(paste0(id, "_mtry"), "RF mtry", "Auto"),
+      if (has_l1) numericInput(paste0(id, "_alpha"), "L1 alpha (1 = LASSO)", 1, min = 0, max = 1),
+      if (has_l1) textInput(paste0(id, "_folds"), "CV folds", "Auto"),
+      if (has_l1) selectInput(paste0(id, "_lambda"), "Lambda selection", lambda_selection_choices, selected = "lambda.1se"),
+      if (has_l1) div(class = "p4-hint", "Use alpha below 1 for elastic net or ridge (0)."),
+      expanded = TRUE),
+    p4_group("Stability selection",
+      numericInput(paste0(id, "_stability_repeats"), "Repeats", 50, min = 1, max = 1000, step = 1),
+      numericInput(paste0(id, "_stability_top_var_n"), "Top variance features", 200, min = 10, step = 10),
+      div(class = "p4-wide small-note", "Each repeat uses the training proportion for a stratified split. ",
+          switch(id, rf = "Ranking uses stability. MeanDecreaseGini is also reported for diagnosis.",
+                 l1 = "Ranking uses L1 selection frequency.", rfl1 = "Ranking uses the combined stability score."))),
+    if (has_rf) p4_group("Stability weights",
+      weight(paste0(rf_prefix, "top20"), "RF top 20 frequency", 0.35),
+      weight(paste0(rf_prefix, "top50"), "RF top 50 frequency", 0.25),
+      if (id == "rfl1") weight("l1", "L1 selection frequency", 0.30),
+      weight("gini", "Mean Gini", 0.10),
+      if (id == "rfl1") div(class = "p4-total p4-wide", role = "status", "Total weight: 1.00")))
+}
+
+p4_feature_settings <- function(id) {
+  hm <- id == "feature_hm"
+  tagList(
+    div(class = "p4-fields",
+      div(class = "p4-wide", abundance_input(id)),
+      div(class = "p4-wide", selectInput(paste0(id, "_source"), "Selected feature source", feature_source_choices, selected = "rf")),
+      numericInput(if (hm) "feature_top_hm" else "feature_top_umap", "Top features", 50, min = 5),
+      if (!hm) numericInput("feature_umap_min_valid", "Minimum valid fraction", 0.5, min = 0, max = 1, step = 0.05)),
+    if (hm) p4_group("Heatmap settings", heatmap_display_controls(id), expanded = TRUE)
+    else p4_group("UMAP settings",
+      numericInput("feature_umap_neighbors", "n_neighbors", 10, min = 2),
+      numericInput("feature_umap_min_dist", "min_dist", 0.1, min = 0, max = 1, step = 0.05),
+      div(class = "p4-wide small-note", "Minimum valid fraction is the proportion of samples with valid values required for each selected protein."),
+      expanded = TRUE))
+}
+
+p4_panel <- function(id, label, title, action) {
+  feature <- id %in% c("feature_umap", "feature_hm")
+  hm <- id == "feature_hm"
+  nav_panel(label, value = paste0("p4-", id),
+    div(class = "p4-layout",
+      div(class = "p4-settings",
+        div(class = "p4-head", if (feature) "Feature selection" else "Analysis settings"),
+        div(class = "p4-scroll",
+          if (feature) p4_feature_settings(id) else p4_ml_settings(id),
+          p4_group("Plot & export", if (hm) heatmap_size_inputs(id) else size_inputs(id),
+            if (!hm) div(class = "p4-wide", palette_input(id)),
+            div(class = "p4-wide", export_input(id)))),
+        div(class = "p4-actions",
+          actionButton(paste0("reset_", id), "Restore defaults", class = "btn-outline-secondary btn-sm"),
+          actionButton(paste0("run_", id), action, class = "btn-primary btn-sm"))),
+      panel_divider(),
+      div(class = "p4-results",
+        div(class = "p4-head", span(title), panel_tools()),
+        uiOutput(paste0(id, "_preview_ui"), class = "p4-preview"),
+        uiOutput(paste0(id, "_preview_controls")),
+        tags$details(class = "p4-files", tags$summary("Output files"), uiOutput(paste0(id, "_output_summary"))))))
+}
+
+p4_workspace <- function() {
+  div(class = "p4-workspace",
+    navset_pill(
+      p4_panel("rf", "Random Forest", "Random forest feature selection", "Generate RF selection"),
+      p4_panel("l1", "L1", "L1 feature selection", "Generate L1 feature plot"),
+      p4_panel("rfl1", "RF + L1", "RF + L1 combined feature selection", "Generate combined features"),
+      p4_panel("feature_umap", "Feature UMAP", "Feature-protein UMAP", "Generate UMAP"),
+      p4_panel("feature_hm", "Feature Heatmap", "Feature-protein heatmap", "Generate heatmap")))
 }
 
 make_short_sample_names <- function(group_suffix) {
@@ -202,3 +277,111 @@ quantitative_qc_card <- function(controls) {
   )
 }
 quant_page <- function(...) div(class = "quant-page-viewport", layout_columns(col_widths = c(6, 6), ...))
+
+# 工作台保留同一份 Shiny 控件。放大时只改变可用空间。
+workbench <- function(controls, results, actions = NULL, footer = NULL) {
+  div(class = "wb-split",
+    div(class = "wb-left",
+      div(class = "wb-heading", "Analysis settings"),
+      div(class = "wb-inputs tc-sidebar", tabindex = "0", controls),
+      actions),
+    panel_divider(),
+    div(class = "wb-results",
+      div(class = "wb-tools", panel_tools()),
+      div(class = "wb-scroll", tabindex = "0", results), footer))
+}
+
+# 短表单复用 Page 4 的布局样式，切换标签时保留各自的输入与预览。
+plot_workspace <- function(...) {
+  div(class = "plot-workspace", navset_pill(...))
+}
+
+plot_dimension_inputs <- function(id) {
+  tagList(div(class = "p4-wide", abundance_input(id)),
+    div(class = "p4-wide", numericInput(paste0(id, "_min_valid"), "Minimum valid fraction",
+      0.5, min = 0.1, max = 1, step = 0.05)))
+}
+
+plot_detection_input <- function(id) {
+  div(class = "p4-wide", numericInput(paste0(id, "_min_reps"),
+    "Minimum replicates detected in group", 1, min = 1, step = 1))
+}
+
+plot_panel <- function(id, label, title, action, ...) {
+  compact <- id %in% c("pca", "idbar", "venn", "upset")
+  nav_panel(label, value = paste0("plot-", id),
+    div(class = if (compact) "p4-layout plot-compact" else "p4-layout",
+      div(class = "p4-settings",
+        div(class = "p4-head", "Analysis settings"),
+        div(class = "p4-scroll",
+          div(class = "p4-fields", ...),
+          div(class = "p4-fields plot-export",
+            if (id != "upset") div(class = "p4-wide", palette_input(id)),
+            size_inputs(id),
+            div(class = "p4-wide", export_input(id)))),
+        div(class = "p4-actions",
+          actionButton(paste0("reset_", id), "Restore defaults", class = "btn-outline-secondary btn-sm"),
+          actionButton(paste0("run_", id), action, class = "btn-primary btn-sm"))),
+      panel_divider(),
+      div(class = "p4-results",
+        div(class = "p4-head", span(title), panel_tools()),
+        uiOutput(paste0(id, "_preview_ui"), class = "p4-preview"),
+        uiOutput(paste0(id, "_preview_controls")),
+        tags$details(class = "p4-files", tags$summary("Output files"), uiOutput(paste0(id, "_output_summary"))))))
+}
+
+# 共享固定操作和结果区。多图分析只切换已有结果，保留每个分析的控件。
+quant_layout <- function(id, title, action, settings, results = NULL, compact = FALSE) {
+  if (is.null(results)) results <- tagList(
+    uiOutput(paste0(id, "_preview_ui"), class = "p4-preview"),
+    uiOutput(paste0(id, "_preview_controls")))
+  div(class = paste("p4-layout quant-layout", if (compact) "plot-compact" else "quant-wide"),
+    div(class = "p4-settings",
+      div(class = "p4-head", "Analysis settings"),
+      div(class = "p4-scroll", settings),
+      div(class = "p4-actions",
+        actionButton(paste0("reset_", id), "Restore defaults", class = "btn-outline-secondary btn-sm"),
+        actionButton(paste0("run_", id), action, class = "btn-primary btn-sm"))),
+    panel_divider(),
+    div(class = "p4-results",
+      div(class = "p4-head", span(title), panel_tools()),
+      results,
+      tags$details(class = "p4-files", tags$summary("Output files"), uiOutput(paste0(id, "_output_summary")))))
+}
+
+quant_tab <- function(id, label, title, action, ...) {
+  nav_panel(label, value = paste0("plot-", id), quant_layout(id, title, action, ...))
+}
+
+quant_sample_controls <- function(id) {
+  key <- function(suffix) paste0(id, "_", suffix)
+  tags$details(class = "quant-selection",
+    tags$summary("Sample selection ", textOutput(key("selection_note"), inline = TRUE)),
+    div(class = "p4-fields",
+      div(class = "p4-wide", selectInput(key("subset"), "Include",
+        choices = c("All samples" = "all", "Selected groups" = "groups", "Selected samples" = "samples",
+                    "Groups and samples (intersection)" = "both"))),
+      conditionalPanel(sprintf("['groups','both'].includes(input.%s)", key("subset")), class = "p4-wide",
+        selectizeInput(key("groups"), "Groups", choices = NULL, multiple = TRUE)),
+      conditionalPanel(sprintf("['samples','both'].includes(input.%s)", key("subset")), class = "p4-wide",
+        selectizeInput(key("samples"), "Samples", choices = NULL, multiple = TRUE)))
+  )
+}
+
+quant_export <- function(id, palette = FALSE, heatmap = FALSE, expanded = FALSE) {
+  p4_group("Plot & export",
+    if (palette) div(class = "p4-wide", palette_input(id)),
+    if (heatmap) heatmap_size_inputs(id) else size_inputs(id),
+    div(class = "p4-wide", export_input(id)), expanded = expanded)
+}
+
+qc_views <- function() {
+  div(class = "quant-views qc-views",
+    navset_tab(
+          nav_panel("Sample missingness", uiOutput("qc_sample_missingness_preview_ui", class = "p4-preview")),
+          nav_panel("Protein missingness", uiOutput("qc_protein_missingness_preview_ui", class = "p4-preview")),
+          nav_panel("Missingness heatmap", uiOutput("qc_missingness_heatmap_preview_ui", class = "p4-preview")),
+          nav_panel("Missingness vs abundance", uiOutput("qc_missingness_abundance_preview_ui", class = "p4-preview")),
+          nav_panel("Sample abundance", uiOutput("qc_sample_abundance_preview_ui", class = "p4-preview"))
+        ))
+}

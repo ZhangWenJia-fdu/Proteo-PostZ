@@ -2,7 +2,8 @@
 # This module intentionally reads the importer-produced quantitative matrix
 # directly. It must not call preprocess_expr() or modify the input matrix.
 
-prepare_quantitative_qc <- function(mat, group_info) {
+prepare_quantitative_qc <- function(mat, group_info, abundance_mode = "log2p1", box_scope = "all") {
+  box_scope <- match.arg(box_scope, c("all", "common"))
   mat <- as.matrix(mat)
   storage.mode(mat) <- "numeric"
   if (nrow(mat) < 1L || ncol(mat) < 1L) stop("Quantitative QC requires at least one protein and one sample.")
@@ -14,8 +15,7 @@ prepare_quantitative_qc <- function(mat, group_info) {
   groups <- as.character(group_info$Group[match(sample_order, group_info$Sample)])
   groups[is.na(groups) | !nzchar(trimws(groups))] <- "Unassigned"
   missing_matrix <- is.na(mat)
-  log2_mat <- suppressWarnings(log2(mat + 1))
-  log2_mat[!is.finite(log2_mat)] <- NA_real_
+  log2_mat <- transform_abundance(mat, abundance_mode)
   observed_median <- function(x) {
     if (!any(is.finite(x))) NA_real_ else stats::median(x[is.finite(x)])
   }
@@ -33,6 +33,28 @@ prepare_quantitative_qc <- function(mat, group_info) {
     Mean_Log2_Abundance = vapply(seq_len(ncol(log2_mat)), function(i) observed_mean(log2_mat[, i]), numeric(1)),
     stringsAsFactors = FALSE, check.names = FALSE
   )
+  # 共同蛋白的限制只用于箱线图和相应汇总，不影响缺失率及全样本原有统计。
+  common <- stats::complete.cases(mat)
+  box_rows <- if (box_scope == "common") common else rep(TRUE, nrow(mat))
+  if (!any(box_rows)) stop("No proteins are quantified across all selected samples. Use All quantified proteins or change the selection.")
+  sample_summary$Common_Proteins <- sum(common)
+  sample_summary$Box_Scope <- box_scope
+  sample_summary$Box_Proteins <- colSums(!missing_matrix[box_rows, , drop = FALSE])
+  sample_summary$Box_Median_Input <- vapply(seq_len(ncol(mat)), function(i) observed_median(mat[box_rows, i]), numeric(1))
+  sample_summary$Box_Scale <- abundance_labels[[abundance_mode]]
+  quartiles <- vapply(seq_len(ncol(mat)), function(i)
+    stats::quantile(log2_mat[box_rows, i], c(.25, .5, .75), na.rm = TRUE, names = FALSE), numeric(3))
+  sample_summary$Box_Q1 <- quartiles[1, ]
+  sample_summary$Box_Median <- quartiles[2, ]
+  sample_summary$Box_Q3 <- quartiles[3, ]
+  # 先求各样本中位数，再以样本为单位汇总，不把蛋白当作重复。
+  group_summary <- dplyr::bind_rows(lapply(unique(groups), function(g) {
+    x <- sample_summary[groups == g, ]
+    data.frame(Group = g, Samples = nrow(x), Valid_Samples = sum(is.finite(x$Box_Median)),
+      Box_Scope = box_scope, Box_Scale = x$Box_Scale[1], Common_Proteins = sum(common),
+      Mean_of_Input_Medians = observed_mean(x$Box_Median_Input), SD_of_Input_Medians = stats::sd(x$Box_Median_Input, na.rm = TRUE),
+      Mean_of_Box_Medians = observed_mean(x$Box_Median), SD_of_Box_Medians = stats::sd(x$Box_Median, na.rm = TRUE))
+  }))
   protein_missing <- rowSums(missing_matrix)
   protein_summary <- data.frame(
     ProteinID = rownames(mat), Total_Samples = ncol(mat),
@@ -63,8 +85,8 @@ prepare_quantitative_qc <- function(mat, group_info) {
     Protein_Count = as.integer(counts), stringsAsFactors = FALSE
   )
   distribution$Axis_Label <- paste0(distribution$Missing_Samples, "\n(", format(round(distribution$Missing_Percent, 1), trim = TRUE, scientific = FALSE), "%)")
-  list(mat = mat, log2_mat = log2_mat, missing_matrix = missing_matrix,
-       sample_summary = sample_summary, protein_summary = protein_summary,
+  list(abundance_label = abundance_labels[[abundance_mode]], mat = mat, log2_mat = log2_mat, missing_matrix = missing_matrix,
+       sample_summary = sample_summary, protein_summary = protein_summary, box_rows = box_rows, group_summary = group_summary,
        protein_missingness_distribution = distribution, group_column_map = group_column_map)
 }
 
@@ -111,9 +133,10 @@ plot_qc_sample_missingness <- function(qc, out_pdf, palette = "npg", width = 5, 
   df$Group <- factor(df$Group, levels = unique(df$Group))
   axis <- qc_sample_axis_settings(nrow(df))
   p <- ggplot2::ggplot(df, ggplot2::aes(Sample, Missing_Percent, fill = Group)) +
-    ggplot2::geom_col(width = 0.75) + ggplot2::scale_fill_manual(values = qc_group_colors(df$Group, palette)) +
+    ggplot2::geom_col(width = .66, colour = "black", linewidth = .3) +
+    ggplot2::scale_fill_manual(values = plot_tint(qc_group_colors(df$Group, palette), .72)) +
     ggplot2::scale_y_continuous(limits = c(0, 100), breaks = seq(0, 100, 20), expand = ggplot2::expansion(mult = c(0, .03))) +
-    ggplot2::labs(x = NULL, y = "Missing values (%)", fill = "Group") + qc_text_theme() +
+    ggplot2::labs(x = NULL, y = "Missing values (%)", fill = "Group") + framed_plot_theme("right") +
     ggplot2::theme(axis.text.x = ggplot2::element_text(size = axis$size, angle = axis$angle, hjust = 1, vjust = 1))
   ggplot2::ggsave(out_pdf, p, width = width, height = height)
   invisible(p)
@@ -124,10 +147,10 @@ plot_qc_protein_missingness_distribution <- function(qc, out_pdf, width = 5, hei
   df$Missing_Samples <- factor(df$Missing_Samples, levels = df$Missing_Samples)
   axis <- qc_missingness_axis_settings(ncol(qc$mat))
   labels <- ifelse(as.integer(levels(df$Missing_Samples)) %in% axis$shown, df$Axis_Label, "")
-  p <- ggplot2::ggplot(df, ggplot2::aes(Missing_Samples, Protein_Count)) + ggplot2::geom_col(width = .75) +
+  p <- ggplot2::ggplot(df, ggplot2::aes(Missing_Samples, Protein_Count)) + ggplot2::geom_col(width = .66, fill = "#7799B9", colour = "black", linewidth = .3) +
     ggplot2::scale_x_discrete(labels = stats::setNames(labels, levels(df$Missing_Samples)), drop = FALSE) +
     ggplot2::scale_y_continuous(expand = ggplot2::expansion(mult = c(0, .05))) +
-    ggplot2::labs(x = "Missing samples per protein\n(missing percentage)", y = "Number of proteins") + qc_text_theme() +
+    ggplot2::labs(x = "Missing samples per protein\n(missing percentage)", y = "Number of proteins") + framed_plot_theme() +
     ggplot2::theme(axis.text.x = ggplot2::element_text(size = axis$size, angle = axis$angle, hjust = 1, vjust = 1))
   ggplot2::ggsave(out_pdf, p, width = width, height = height)
   invisible(p)
@@ -162,13 +185,13 @@ plot_qc_missingness_vs_abundance <- function(qc, out_pdf, width = 4.5, height = 
   df <- qc$protein_summary[is.finite(qc$protein_summary$Median_Log2_Abundance), , drop = FALSE]
   p <- ggplot2::ggplot(df, ggplot2::aes(Median_Log2_Abundance, Missing_Percent)) + ggplot2::geom_point(alpha = .45, size = 1.2) +
     ggplot2::scale_y_continuous(limits = c(0, 100), breaks = seq(0, 100, 20)) +
-    ggplot2::labs(x = "Median log2(abundance + 1)", y = "Missing values (%)") + qc_text_theme()
+    ggplot2::labs(x = paste("Median", qc$abundance_label), y = "Missing values (%)") + qc_text_theme()
   ggplot2::ggsave(out_pdf, p, width = width, height = height)
   invisible(p)
 }
 
 plot_qc_sample_abundance_distribution <- function(qc, out_pdf, palette = "npg", width = 5, height = 4) {
-  m <- qc$log2_mat
+  m <- qc$log2_mat[qc$box_rows, , drop = FALSE]
   df <- data.frame(ProteinID = rep(rownames(m), times = ncol(m)), Sample = rep(colnames(m), each = nrow(m)),
                    Log2_Abundance = as.vector(m), stringsAsFactors = FALSE)
   df <- df[is.finite(df$Log2_Abundance), , drop = FALSE]
@@ -176,16 +199,29 @@ plot_qc_sample_abundance_distribution <- function(qc, out_pdf, palette = "npg", 
   df$Sample <- factor(df$Sample, levels = qc$sample_summary$Sample)
   df$Group <- factor(df$Group, levels = unique(qc$sample_summary$Group))
   axis <- qc_sample_axis_settings(nrow(qc$sample_summary))
-  p <- ggplot2::ggplot(df, ggplot2::aes(Sample, Log2_Abundance, fill = Group)) + ggplot2::geom_boxplot(width = .65, outlier.size = .25) +
-    ggplot2::scale_fill_manual(values = qc_group_colors(df$Group, palette)) + ggplot2::labs(x = NULL, y = "log2(abundance + 1)", fill = "Group") + qc_text_theme() +
+  # 保持原始样本顺序，在相邻分组交界处留白；空样本仍保留刻度。
+  samples <- qc$sample_summary$Sample
+  groups <- qc$sample_summary$Group
+  change <- c(FALSE, head(groups, -1) != tail(groups, -1))
+  pos <- seq_along(samples) + .45 * cumsum(change)
+  boundaries <- which(change)
+  df$x <- pos[as.integer(df$Sample)]
+  p <- ggplot2::ggplot(df, ggplot2::aes(x, Log2_Abundance, fill = Group, group = Sample)) +
+    ggplot2::geom_vline(xintercept = (pos[boundaries] + pos[boundaries - 1]) / 2,
+                        colour = "grey78", linetype = "dashed", linewidth = .32) +
+    ggplot2::geom_boxplot(width = .7, staplewidth = .46, linewidth = .35, median.linewidth = .55,
+                          outlier.size = .32, outlier.stroke = 0, outlier.alpha = .45) +
+    ggplot2::scale_x_continuous(breaks = pos, labels = samples, limits = range(pos) + c(-.56, .56), expand = c(0, 0)) +
+    ggplot2::scale_fill_manual(values = plot_tint(qc_group_colors(groups, palette), .72)) +
+    ggplot2::labs(x = NULL, y = qc$abundance_label, fill = "Group") + framed_plot_theme("right") +
     ggplot2::theme(axis.text.x = ggplot2::element_text(size = axis$size, angle = axis$angle, hjust = 1, vjust = 1))
   ggplot2::ggsave(out_pdf, p, width = width, height = height)
   invisible(p)
 }
 
-run_quantitative_qc <- function(mat, group_info, outdir, heatmap_top_n = 200, palette = "npg", width = 5, height = 4, heatmap_width = 6, heatmap_height = 8) {
+run_quantitative_qc <- function(mat, group_info, outdir, heatmap_top_n = 200, palette = "npg", width = 5, height = 4, heatmap_width = 6, heatmap_height = 8, abundance_mode = "log2p1", box_scope = "all") {
   dir.create(outdir, recursive = TRUE, showWarnings = FALSE)
-  qc <- prepare_quantitative_qc(mat, group_info)
+  qc <- prepare_quantitative_qc(mat, group_info, abundance_mode, box_scope)
   files <- c(
     sample_missingness = file.path(outdir, "quantitative_qc_sample_missingness.pdf"),
     protein_missingness_distribution = file.path(outdir, "quantitative_qc_protein_missingness_distribution.pdf"),
@@ -193,7 +229,8 @@ run_quantitative_qc <- function(mat, group_info, outdir, heatmap_top_n = 200, pa
     missingness_vs_abundance = file.path(outdir, "quantitative_qc_missingness_vs_abundance.pdf"),
     sample_abundance_distribution = file.path(outdir, "quantitative_qc_sample_abundance_distribution.pdf"),
     sample_summary = file.path(outdir, "quantitative_qc_sample_summary.csv"),
-    protein_summary = file.path(outdir, "quantitative_qc_protein_summary.csv")
+    protein_summary = file.path(outdir, "quantitative_qc_protein_summary.csv"),
+    group_summary = file.path(outdir, "quantitative_qc_group_summary.csv")
   )
   plot_qc_sample_missingness(qc, files[["sample_missingness"]], palette, width, height)
   plot_qc_protein_missingness_distribution(qc, files[["protein_missingness_distribution"]], width, height)
@@ -202,5 +239,6 @@ run_quantitative_qc <- function(mat, group_info, outdir, heatmap_top_n = 200, pa
   plot_qc_sample_abundance_distribution(qc, files[["sample_abundance_distribution"]], palette, width, height)
   data.table::fwrite(qc$sample_summary, files[["sample_summary"]])
   data.table::fwrite(qc$protein_summary, files[["protein_summary"]])
+  data.table::fwrite(qc$group_summary, files[["group_summary"]])
   invisible(list(qc = qc, files = unname(files)))
 }

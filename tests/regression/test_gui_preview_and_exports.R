@@ -56,7 +56,21 @@ test_gui_preview_and_exports <- function(ctx) {
   })
   record_test("annotation_low_match_coverage", {
     d <- file.path(ctx$outputs, "annotation_low"); dir.create(d, recursive = TRUE)
-    result <- run_physicochemical(lapply(sets, function(x) c(x[1], "UNMATCHED")), af, d, width = 3, height = 3)
+    result <- withCallingHandlers(
+      run_physicochemical(lapply(sets, function(x) c(x[1], "UNMATCHED")), af, d, width = 3, height = 3),
+      warning = function(w) stop(conditionMessage(w), call. = FALSE))
+    for (prop in c("GRAVY", "MW", "pI", "Length"))
+      expect_file_nonempty(file.path(d, paste0(prop, "_distribution.pdf")))
+    # 同一批蛋白的不同属性可有不同的稀疏组。
+    mix <- data.frame(Group = c("A", "B", "B", "C", "C"), MW = c(10, 20, 20, 30, 40), pI = 5:9)
+    mw <- ggplot2::ggplot_build(physicochemical_distribution_plot(mix, "MW", "npg"))$data
+    expect_equal(unique(as.numeric(mw[[1]]$x)), 3, "Only group C should have MW density")
+    transformed <- ggplot2::ggplot_build(physicochemical_distribution_plot(mix, "MW", "npg", sqrt_axis = TRUE))$data
+    expect_equal(transformed[[1]]$density, mw[[1]]$density, "Axis spacing changed MW density")
+    expect_equal(transformed[[2]]$middle, mw[[2]]$middle, "Axis spacing changed MW median")
+    expect_equal(mw[[3]]$y, c(10, 20), "Singleton and constant MW groups must retain their values")
+    pi_layers <- ggplot2::ggplot_build(physicochemical_distribution_plot(mix, "pI", "npg"))$data
+    expect_equal(pi_layers[[3]]$y, 5, "Only group A should have a single pI value")
     expect_true(all(result$coverage$Match_Percent < 100), "Partial annotation mismatch was not reported")
     expect_set_equal(unique(result$data$Group), names(sets), "Low-coverage annotation changed group labels")
   })
@@ -84,10 +98,47 @@ test_gui_preview_and_exports <- function(ctx) {
     expect_true(grepl("Export selected contrast volcano PDF", app_text, fixed = TRUE) && grepl("Export multi-contrast tables and PDFs", app_text, fixed = TRUE), "Existing DA export controls were removed")
     expect_true(grepl("paste0(x$Label, \" (\", x$ContrastID, \")\")", app_text, fixed = TRUE), "User-facing contrast selector does not lead with biological meaning")
     expect_true(grepl("da2_result_for_contrast", app_text, fixed = TRUE), "Contrast switching is not using stored standardized results")
-    expect_true(grepl("da2_card", app_text, fixed = TRUE) && grepl("nav_panel(\"Volcano\"", app_text, fixed = TRUE) && grepl("nav_panel(\"Multi-contrast regulation summary\"", app_text, fixed = TRUE) && grepl("nav_panel(\"Effect heatmap\"", app_text, fixed = TRUE), "DA 2.0 named preview tabs are missing")
+    # 在独立进程中渲染，避免应用加载改变其余测试的工作目录和全局状态。
+    markup <- callr::r(function() {
+      Sys.setenv(R_USER_CACHE_DIR = tempdir())
+      source("app.R", encoding = "UTF-8")
+      as.character(htmltools::renderTags(ui)$html)
+    }, wd = file.path(ctx$package_root, "app"))
+    page <- xml2::read_html(markup)
+    unique_node <- function(parent, xpath) {
+      nodes <- xml2::xml_find_all(parent, xpath)
+      expect_equal(length(nodes), 1L, paste("Expected exactly one GUI element:", xpath))
+      nodes[[1L]]
+    }
+    defaults <- c(qc_subset = "all", cv_subset = "all", cor_subset = "all", cor_missing = "pairwise",
+                  qc_box_scope = "all", cv_input_scale = "linear", cv_scope = "common", cv_rule = "both", cv_min_percent = "50", cv_range = "full")
+    for (id in names(defaults)) {
+      unique_node(page, sprintf("//select[@id='%s']/option[@value='%s' and @selected]", id, defaults[[id]]))
+    }
+    unique_node(page, "//input[@id='cv_both_count' and @value='3']")
+    unique_node(page, "//input[@id='cv_both_percent' and @value='75']")
+    expect_equal(length(xml2::xml_find_all(page, "//*[starts-with(@id,'cv_common_')]")), 0L, "Common must be fixed")
+    unique_node(page, "//input[@id='cor_min_shared' and @value='3']")
+    unique_node(page, "//input[@id='phys_sqrt_axis' and not(@checked)]")
+    unique_node(page, "//select[@id='cor_style']/option[@value='clean' and @selected]")
+    unique_node(page, "//select[@id='cor_style']/option[@value='classic']")
+    unique_node(page, "//input[@id='cor_numbers' and @checked]")
+    da <- unique_node(page, "//div[@data-value='plot-da2']")
+    plots <- c("Volcano" = "da2_volcano_plot", "Multi-contrast regulation summary" = "da2_t7_count_plot",
+               "Effect heatmap" = "da2_t7_heatmap")
+    for (label in names(plots)) {
+      panel <- unique_node(da, sprintf(".//div[@data-value='%s']", label))
+      unique_node(da, sprintf(".//a[normalize-space(.)='%s' and @href='#%s']", label, xml2::xml_attr(panel, "id")))
+      unique_node(panel, sprintf(".//*[@id='%s' and contains(@class,'shiny-plot-output')]", plots[[label]]))
+    }
     expect_true(grepl("output_summary_box", helper_text, fixed = TRUE) && grepl("output_summary_content", helper_text, fixed = TRUE) && grepl("No output generated yet.", helper_text, fixed = TRUE), "Shared Output summary helper or empty state is missing")
-    expect_true(grepl("output_summary_box(uiOutput(paste0(id, \"_output_summary\")))", helper_text, fixed = TRUE) && grepl("analysis_card(\"idbar\"", app_text, fixed = TRUE), "Representative legacy analysis cards do not use the shared Output summary")
-    expect_true(grepl("output$qc_output_summary <- renderUI", app_text, fixed = TRUE) && grepl("output_summary_box(uiOutput(\"da2_output_summary\"))", helper_text, fixed = TRUE), "QC and DA 2.0 do not use the shared Output summary")
+    for (id in c("idbar", "qc", "da2")) {
+      panel <- unique_node(page, sprintf("//div[@data-value='plot-%s']", id))
+      unique_node(panel, sprintf(".//details[summary='Output files']//*[@id='%s_output_summary' and contains(@class,'shiny-html-output')]", id))
+    }
+    expect_true(grepl("output$qc_output_summary <- renderUI", app_text, fixed = TRUE) &&
+                grepl("output$da2_output_summary <- renderUI", app_text, fixed = TRUE),
+                "QC and DA 2.0 output summary renderers are missing")
     expect_true(grepl("output_summary_files", app_text, fixed = TRUE) && grepl("output_dir = output_dir", app_text, fixed = TRUE), "Output summaries are not derived from runtime output objects")
     expect_false(grepl("verbatimTextOutput", helper_text, fixed = TRUE), "Legacy monospaced status output remains in the shared analysis-card component")
     expect_false(grepl("DTOutput(\"da2_result_table\")", app_text, fixed = TRUE) || grepl("DTOutput(\"da2_t7_count_table\")", app_text, fixed = TRUE), "Removed DA tables remain in the default GUI")

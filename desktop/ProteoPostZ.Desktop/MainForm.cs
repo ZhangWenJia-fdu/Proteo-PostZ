@@ -35,7 +35,7 @@ internal sealed class MainForm : Form
         _telemetry = telemetry;
         _forceFullDependencyCheck = forceFullDependencyCheck;
         _host = new ShinyHost(telemetry);
-        Text = "ProteoPostZ V2.2.1";
+        Text = "ProteoPostZ V2.3.0";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(900, 600);
@@ -358,6 +358,7 @@ internal sealed class MainForm : Form
         try
         {
             if (_startupTask is not null) await _startupTask;
+            await RequestShinyExitAsync();
             await _host.StopAsync();
         }
         finally
@@ -366,6 +367,29 @@ internal sealed class MainForm : Form
             _lifetime.Dispose();
             _shutdownComplete = true;
             BeginInvoke(Close);
+        }
+    }
+
+    private async Task RequestShinyExitAsync()
+    {
+        try
+        {
+            var webView = _webView.CoreWebView2;
+            var process = _host.Process;
+            if (webView is null || process is null || process.HasExited || !IsTrustedPage(webView.Source)) return;
+            string sent = await webView.ExecuteScriptAsync("""
+                (() => {
+                  if (!window.Shiny?.shinyapp?.isConnected()) return false;
+                  Shiny.setInputValue('exit_app', Date.now(), {priority: 'event'});
+                  return true;
+                })()
+                """).WaitAsync(TimeSpan.FromSeconds(2));
+            if (sent == "true") await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(4));
+        }
+        catch (Exception ex)
+        {
+            // The existing owned-process shutdown remains available if Shiny cannot respond.
+            _telemetry.Record("shiny_graceful_exit_unavailable", new { error = ex.Message });
         }
     }
 }

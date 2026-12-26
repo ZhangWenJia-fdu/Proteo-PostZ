@@ -1,13 +1,12 @@
-﻿ProteoPostZ V2.2.1
+ProteoPostZ V2.3.0 for Windows x64
 
-ProteoPostZ V2.2.1 supports Windows x64 and has been verified on Windows 11. Windows 10 and installation on a fresh Windows environment have not been tested.
-No separate installation of R, RStudio or the .NET SDK is required.
+Close ProteoPostZ before installing or updating. Save your results and study metadata outside the application folder.
 
-With a compatible machine-wide Microsoft WebView2 Evergreen Runtime x64
-(version 142.0.3595.80 or later), installation and use can be fully offline.
-If it is missing or outdated, download and install the Runtime from Microsoft:
+Setup requires administrator permission and a machine-wide Microsoft WebView2 Evergreen Runtime x64, version 142.0.3595.80 or later. For offline installation, obtain the Evergreen Standalone Installer x64 in advance if needed.
 https://developer.microsoft.com/en-us/microsoft-edge/webview2/
 
-The installer is unsigned. Verify its source and SHA256 before installing.
-Close ProteoPostZ before installing or upgrading. Use a new empty output folder
-for each analysis. See docs/INSTALL_UNINSTALL.md for details.
+The installer is unsigned. Verify the Windows release ZIP against SHA256SUMS.txt before running Setup. Keep Windows security enabled.
+
+Portable R, the required libraries, the .NET runtime and offline annotations are included. Start ProteoPostZ as a normal user and select a new empty output directory for each analysis.
+
+For installation help, see docs/INSTALL_UNINSTALL.md.

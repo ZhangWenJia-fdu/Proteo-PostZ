@@ -21,8 +21,8 @@ validate_annotation_colors <- function(colors, labels, annotation_name) {
   colors
 }
 
-plot_expression_heatmap <- function(mat, group_info, out_pdf, out_csv, top_n = 100, row_cluster = "hclust", col_cluster = "hclust", row_kmeans_k = 4, col_kmeans_k = 4, row_hclust_k = 2, col_hclust_k = 2, color_scheme = "blue_white_red", group_annotation_colors = NULL, cluster_annotation_colors = NULL, row_labels = NULL, width = 4.5, height = 4.5) {
-  used <- preprocess_expr(mat, TRUE, 0.5)
+plot_expression_heatmap <- function(mat, group_info, out_pdf, out_csv, top_n = 100, row_cluster = "hclust", col_cluster = "hclust", row_kmeans_k = 4, col_kmeans_k = 4, row_hclust_k = 2, col_hclust_k = 2, color_scheme = "blue_white_red", group_annotation_colors = NULL, cluster_annotation_colors = NULL, row_labels = NULL, width = 4.5, height = 4.5, abundance_mode = NULL) {
+  used <- if (is.null(abundance_mode)) preprocess_expr(mat, TRUE, 0.5) else prepare_plot_expr(mat, abundance_mode, 0.5)
   if (nrow(used) < 2 || ncol(used) < 2) stop("Expression heatmap requires at least two proteins and two samples after filtering.")
   vars <- apply(used, 1, var, na.rm = TRUE)
   selected <- rownames(used)[order(vars, decreasing = TRUE)[seq_len(min(top_n, length(vars)))]]

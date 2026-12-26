@@ -24,6 +24,8 @@ internal static class StartupIdentity
         "app/R/heatmap_analysis.R",
         "app/R/ml_analysis.R",
         "app/R/annotation.R",
+        "app/R/enrichment_ora.R",
+        "app/R/timecourse_worker.R",
         "app/R/trajectory_analysis.R",
         "app/R/reproducibility.R",
         "app/R/ui_helpers.R"

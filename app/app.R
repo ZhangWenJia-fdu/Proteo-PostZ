@@ -1,4 +1,4 @@
-# ProteoPostZ V2.2.1
+# ProteoPostZ V2.3.0
 # Developed by Wenjia Zhang
 
 options(shiny.maxRequestSize = 1024^3)
@@ -10,7 +10,7 @@ library(dplyr)
 source(file.path("R", "analysis_core.R"), encoding = "UTF-8")
 source(file.path("R", "reproducibility.R"), encoding = "UTF-8")
 
-app_version <- "V2.2.1"
+app_version <- proteopostz_version_info()$display_version
 app_root <- normalizePath(getwd(), winslash = "/", mustWork = TRUE)
 package_root <- normalizePath(file.path(app_root, ".."), winslash = "/", mustWork = FALSE)
 annotation_dir <- file.path(app_root, "annotations")
@@ -36,8 +36,8 @@ if (desktop_mode) {
 default_annotation_file <- file.path(annotation_dir, "uniprot_reviewed_human_9606_annotations.csv")
 default_plot_width_pt <- 250
 default_plot_height_pt <- 250
-default_cor_heatmap_width_pt <- 300
-default_cor_heatmap_height_pt <- 200
+default_cor_heatmap_width_pt <- 420
+default_cor_heatmap_height_pt <- 380
 default_expr_heatmap_width_pt <- 600
 default_expr_heatmap_height_pt <- 800
 
@@ -191,11 +191,26 @@ if (desktop_mode) app_css <- paste(
 )
 
 source(file.path("R", "ui_helpers.R"), encoding = "UTF-8", local = TRUE)
+source(file.path("R", "timecourse_ui.R"), encoding = "UTF-8", local = TRUE)
+abundance_ids <- c("qc", "cor", "rank", "pca", "umap", "tsne", "exprhm")
+analysis_scale_ids <- c(abundance_ids, "volcano", "rf", "l1", "rfl1", "feature_umap", "feature_hm", "sling")
+abundance_input <- function(id) {
+  choices <- c("Log2(x + 1)" = "log2p1", "Log2(x)" = "log2_raw", "Already log2" = "already_log2")
+  if (id %in% c("feature_umap", "feature_hm")) choices <- c("Use feature selection scale" = "inherit", choices)
+  if (id == "rank") {
+    choices[1] <- "log2"
+    choices <- c(choices, "Log10(x + 1)" = "log10")
+  }
+  selectInput(paste0(id, "_transform"), "Abundance transformation", choices, selected = unname(choices[1]))
+}
+
 ui <- page_navbar(
   title = paste("ProteoPostZ", app_version),
   navbar_options = bslib::navbar_options(collapsible = !desktop_mode),
   theme = bs_theme(version = 5, primary = "#155F83", bootswatch = "flatly"),
-  header = tags$head(tags$style(HTML(app_css))),
+  header = tags$head(tags$style(HTML(app_css)),
+    tags$link(rel = "stylesheet", href = "workbench.css"),
+    tags$script(src = "workbench.js", defer = NA)),
   nav_panel("Input",
     layout_sidebar(
       sidebar = sidebar(width = "50%",
@@ -223,6 +238,8 @@ ui <- page_navbar(
               conditionalPanel("input.input_family == 'standard_matrix'",
                 div(class = "small-note", "Different software packages and processing workflows may use zero differently. Select the mode that matches the data source; the software will not infer this automatically."),
                 div(class = "small-note", "For physicochemical property analysis, standard matrix feature identifiers are matched to the annotation Accession column as-is. Use UniProt accessions in the first column if you want built-in annotation matching."),
+                checkboxInput("standard_accessions", "First column contains UniProt accessions", value = FALSE),
+                div(class = "small-note", "Use column 1 directly for enrichment mapping. Changing this option requires reloading the data."),
                 selectInput("standard_zero_mode", "0 values and missing values - Please select how zero should be interpreted", choices = c("Please select" = "", standard_zero_mode_choices), selected = ""),
                 div(class = "zero-mode-detail", strong("0 is a valid quantitative value"), br(), "Zero is retained as a valid quantitative value. Only explicit missing entries, such as blank cells, whitespace-only cells, NA, and NaN, are treated as missing values."),
                 div(class = "zero-mode-detail", strong("0 represents missing or unquantified"), br(), "Zero represents a missing or unquantified entry. Numeric zeros, blank cells, whitespace-only cells, NA, and NaN are all treated as missing values.")
@@ -262,98 +279,204 @@ ui <- page_navbar(
     )
   ),
   nav_panel("Qualitative plots",
-    layout_columns(col_widths = c(6, 6),
-      analysis_card("idbar", "Sample protein count barplot", tagList(uiOutput("idbar_count_control"), uiOutput("idbar_count_note"), size_inputs("idbar"), palette_input("idbar"), export_input("idbar"), actionButton("run_idbar", "Generate barplot", class = "btn-primary"))),
-      analysis_card("venn", "Venn diagram", tagList(venn_note, numericInput("venn_min_reps", "Minimum replicates detected in group", 1, min = 1, step = 1), size_inputs("venn"), palette_input("venn"), export_input("venn"), actionButton("run_venn", "Generate Venn", class = "btn-primary"))),
-      analysis_card("upset", "UpSet plot", tagList(upset_note, numericInput("upset_min_reps", "Minimum replicates detected in group", 1, min = 1, step = 1), size_inputs("upset"), export_input("upset"), actionButton("run_upset", "Generate UpSet", class = "btn-primary"))),
-      analysis_card("phys", "Physicochemical property distributions", tagList(numericInput("phys_min_reps", "Minimum replicates detected in group", 1, min = 1, step = 1), selectInput("annotation_preset", "Built-in annotation", choices = c("Human reviewed Swiss-Prot" = "human", "Mouse reviewed Swiss-Prot" = "mouse", "C. elegans UniProtKB Swiss-Prot + TrEMBL" = "celegans", "Custom annotation path below" = "custom"), selected = "human"), textInput("annotation_file", "Custom annotation table", value = default_annotation_file), size_inputs("phys"), palette_input("phys"), export_input("phys"), actionButton("run_phys", "Generate property plots", class = "btn-primary")))
+    plot_workspace(
+      plot_panel("idbar", "Protein count", "Sample protein count barplot", "Generate barplot",
+        uiOutput("idbar_count_control"), uiOutput("idbar_count_note")),
+      plot_panel("venn", "Venn", "Venn diagram", "Generate Venn",
+        plot_detection_input("venn"), venn_note),
+      plot_panel("upset", "UpSet", "UpSet plot", "Generate UpSet",
+        plot_detection_input("upset"), upset_note),
+      plot_panel("phys", "Physicochemical properties", "Physicochemical property distributions", "Generate property plots",
+        plot_detection_input("phys"),
+        div(class = "p4-wide", checkboxInput("phys_sqrt_axis", "Square-root axis for MW and length", FALSE)),
+        div(class = "p4-wide", selectInput("annotation_preset", "Built-in annotation",
+          choices = c("Human reviewed Swiss-Prot" = "human", "Mouse reviewed Swiss-Prot" = "mouse",
+            "C. elegans UniProtKB Swiss-Prot + TrEMBL" = "celegans", "Custom annotation path below" = "custom"),
+          selected = "human")),
+        div(class = "p4-wide", textInput("annotation_file", "Custom annotation table", value = default_annotation_file)))
     )
   ),
   nav_panel("Quantitative plots",
     navset_tab(
       nav_panel("Page 1",
-        quant_page(
-      quantitative_qc_card(tagList(
-        tags$div(class = "qc-section-title", "General QC plots"),
-        size_inputs("qc", 420, 300, show_note = FALSE),
-        tags$div(class = "qc-section-title", "Missingness heatmap"),
-        numericInput("qc_heatmap_top_n", "Top N proteins shown", 200, min = 1, step = 1),
-        size_inputs("qc_heatmap", 480, 650, show_note = FALSE),
-        palette_input("qc"), export_input("qc"),
-        actionButton("run_qc", "Generate quantitative QC", class = "btn-primary")
-      )),
-      analysis_card("cor", "Sample correlation heatmap", tagList(selectInput("cor_method", "Correlation method", choices = c("Pearson" = "pearson", "Spearman" = "spearman")), selectInput("cor_order", "Sample order", choices = c("Original" = "original", "By group" = "group", "Hierarchical clustering" = "hclust"), selected = "original"), conditionalPanel("input.cor_order == 'hclust'", selectInput("cor_cluster_distance", "Clustering distance", choices = c("1 - correlation" = "one_minus_correlation", "Euclidean distance of correlation profiles" = "correlation_euclidean"), selected = "one_minus_correlation"), selectInput("cor_cluster_linkage", "Linkage", choices = c("Complete" = "complete", "Average" = "average"), selected = "complete"), numericInput("cor_cluster_k", "Clusters (k)", 1, min = 1, step = 1), div(class = "small-note", "The dendrogram is cut into k clusters; gaps are shown between clusters.")), numericInput("cor_digits", "Displayed decimals", 2, min = 0, max = 5), numericInput("cor_font", "Number font size", 8, min = 4), selectInput("cor_color", "Heatmap color", choices = c("Blue-white-red" = "blue_white_red", "Purple-white-orange" = "purple_white_orange")), numericInput("cor_min", "Legend min", -1), numericInput("cor_max", "Legend max", 1), heatmap_size_inputs("cor"), export_input("cor"), actionButton("run_cor", "Generate correlation heatmap", class = "btn-primary"))),
-      analysis_card("rank", "Rank-abundance plot", tagList(selectInput("rank_transform", "Abundance scale", choices = c("log2(abundance + 1)" = "log2", "log10(abundance + 1)" = "log10"), selected = "log2"), size_inputs("rank"), palette_input("rank"), export_input("rank"), actionButton("run_rank", "Generate rank-abundance", class = "btn-primary"))),
-      analysis_card("cv", "Within-group CV ridgeline", tagList(numericInput("cv_max", "CV x-axis max (%)", 60, min = 1), size_inputs("cv"), palette_input("cv"), export_input("cv"), actionButton("run_cv", "Generate CV ridgeline", class = "btn-primary")))
+        plot_workspace(
+          quant_tab("qc", "Quantitative QC", "Quantitative QC", "Generate QC",
+            tagList(
+              div(class = "p4-fields quant-stack", abundance_input("qc"),
+                selectInput("qc_box_scope", "Abundance boxplots", choices = c("All quantified proteins" = "all",
+                  "Common to all selected samples" = "common"))),
+              quant_sample_controls("qc"),
+              p4_group("General QC plots", size_inputs("qc", 420, 300, show_note = FALSE), expanded = TRUE),
+              p4_group("Missingness heatmap",
+                div(class = "p4-wide", numericInput("qc_heatmap_top_n", "Top N proteins shown", 200, min = 1, step = 1)),
+                size_inputs("qc_heatmap", 480, 650, show_note = FALSE), expanded = TRUE),
+              p4_group("Palette & export", div(class = "p4-wide", palette_input("qc")),
+                div(class = "p4-wide", export_input("qc")), expanded = TRUE)),
+            qc_views()),
+          quant_tab("cor", "Correlation", "Sample correlation heatmap", "Generate heatmap",
+            tagList(
+              div(class = "p4-fields quant-stack",
+                abundance_input("cor"),
+                selectInput("cor_missing", "Protein coverage", choices = c(
+                  "Pairwise complete (no imputation)" = "pairwise", "Complete across selected samples" = "complete",
+                  "Legacy: 30% + median imputation" = "legacy")),
+                conditionalPanel("input.cor_missing != 'legacy'",
+                  numericInput("cor_min_shared", "Minimum shared proteins", 3, min = 3, step = 1)),
+                selectInput("cor_method", "Correlation method", choices = c("Pearson" = "pearson", "Spearman" = "spearman")),
+                selectInput("cor_order", "Sample order", choices = c("Original" = "original", "By group" = "group", "Hierarchical clustering" = "hclust"), selected = "original"),
+                conditionalPanel("input.cor_order == 'hclust'", selectInput("cor_cluster_distance", "Clustering distance", choices = c("1 - correlation" = "one_minus_correlation", "Euclidean distance of correlation profiles" = "correlation_euclidean"), selected = "one_minus_correlation"), selectInput("cor_cluster_linkage", "Linkage", choices = c("Complete" = "complete", "Average" = "average"), selected = "complete"), numericInput("cor_cluster_k", "Clusters (k)", 1, min = 1, step = 1), div(class = "small-note", "The dendrogram is cut into k clusters. Lines or gaps mark cluster boundaries."))),
+              quant_sample_controls("cor"),
+              p4_group("Heatmap appearance",
+                div(class = "p4-wide", selectInput("cor_style", "Heatmap style", choices = c("Clean" = "clean", "Classic" = "classic"))),
+                div(class = "p4-wide", checkboxInput("cor_numbers", "Show correlation values", TRUE)),
+                numericInput("cor_digits", "Displayed decimals", 2, min = 0, max = 5),
+                numericInput("cor_font", "Number font size", 8, min = 4),
+                div(class = "p4-wide", selectInput("cor_color", "Heatmap color", choices = c("Blue-white-red" = "blue_white_red", "Purple-white-orange" = "purple_white_orange"))),
+                numericInput("cor_min", "Legend min", -1),
+                numericInput("cor_max", "Legend max", 1), expanded = TRUE),
+              quant_export("cor", heatmap = TRUE))),
+          quant_tab("rank", "Rank-abundance", "Rank-abundance plot", "Generate plot",
+            tagList(div(class = "p4-fields quant-stack", abundance_input("rank")),
+              quant_export("rank", palette = TRUE, expanded = TRUE)), compact = TRUE),
+          quant_tab("cv", "CV ridgeline", "Within-group CV ridgeline", "Generate plot",
+            tagList(div(class = "p4-fields quant-stack",
+              selectInput("cv_input_scale", "Input abundance", choices = c("Linear abundance" = "linear",
+                "Already log-transformed" = "logged")),
+              div(class = "small-note", "CV (%) = 100 × SD / mean. Confirm that the input is linear. Log-transformed values are unsupported."),
+              selectInput("cv_scope", "Protein coverage", choices = c("Common – Non-NA in all selected samples" = "common",
+                "Available · Filter within each group" = "available", "Complete within each group" = "within"), selected = "common"),
+              conditionalPanel("input.cv_scope == 'available'",
+                selectInput("cv_rule", "Within-group filter", choices = c("Count AND percentage" = "both",
+                  "Minimum count" = "count", "Minimum percentage" = "percent"), selected = "both"),
+                conditionalPanel("input.cv_rule == 'both'",
+                  numericInput("cv_both_count", "Minimum valid values", 3, min = 2, step = 1),
+                  numericInput("cv_both_percent", "Minimum valid percentage (%)", 75, min = 1, max = 100, step = 1),
+                  div(class = "small-note", "Both limits must be met in each selected group. Percentages round up to whole samples.")),
+                conditionalPanel("input.cv_rule == 'count'",
+                  numericInput("cv_min_count", "Minimum valid values", 2, min = 2, step = 1)),
+                conditionalPanel("input.cv_rule == 'percent'",
+                  selectInput("cv_min_percent", "Minimum valid percentage", choices = c("≥ 50%" = "50", "≥ 75%" = "75",
+                    "≥ 80%" = "80", "100%" = "100")),
+                  div(class = "small-note", "Round up within each selected group. At least 2 valid values are required."))),
+              selectInput("cv_range", "CV range for statistics", choices = c("All eligible values" = "full",
+                "Legacy: exclude values above axis max" = "legacy")),
+              numericInput("cv_max", "CV x-axis max (%)", 60, min = 1)),
+              quant_sample_controls("cv"), quant_export("cv", palette = TRUE, expanded = TRUE)))
         )
       ),
       nav_panel("Page 2",
-        quant_page(
-      analysis_card("pca", "PCA plot", tagList(numericInput("pca_min_valid", "Minimum valid fraction", 0.5, min = 0.1, max = 1, step = 0.05), size_inputs("pca"), palette_input("pca"), export_input("pca"), actionButton("run_pca", "Generate PCA", class = "btn-primary"))),
-      analysis_card("umap", "UMAP plot", tagList(numericInput("umap_min_valid", "Minimum valid fraction", 0.5, min = 0.1, max = 1, step = 0.05), numericInput("umap_neighbors", "n_neighbors", 10, min = 2), numericInput("umap_min_dist", "min_dist", 0.1, min = 0, max = 1, step = 0.05), size_inputs("umap"), palette_input("umap"), export_input("umap"), actionButton("run_umap", "Generate UMAP", class = "btn-primary"))),
-      analysis_card("tsne", "t-SNE plot", tagList(numericInput("tsne_min_valid", "Minimum valid fraction", 0.5, min = 0.1, max = 1, step = 0.05), textInput("tsne_perplexity", "Perplexity", "Auto"), numericInput("tsne_max_iter", "Max iterations", 1000, min = 250, step = 250), size_inputs("tsne"), palette_input("tsne"), export_input("tsne"), actionButton("run_tsne", "Generate t-SNE", class = "btn-primary")))
+        plot_workspace(
+          plot_panel("pca", "PCA", "PCA plot", "Generate PCA",
+            plot_dimension_inputs("pca")),
+          plot_panel("umap", "UMAP", "UMAP plot", "Generate UMAP",
+            plot_dimension_inputs("umap"),
+            numericInput("umap_neighbors", "n_neighbors", 10, min = 2),
+            numericInput("umap_min_dist", "min_dist", 0.1, min = 0, max = 1, step = 0.05)),
+          plot_panel("tsne", "t-SNE", "t-SNE plot", "Generate t-SNE",
+            plot_dimension_inputs("tsne"),
+            textInput("tsne_perplexity", "Perplexity", "Auto"),
+            numericInput("tsne_max_iter", "Max iterations", 1000, min = 250, step = 250))
         )
       ),
       nav_panel("Page 3",
-        quant_page(
-      analysis_card("volcano", "Volcano plot", tagList(uiOutput("volcano_groups"), selectInput("volcano_fc_method", "log2FC calculation", choices = c("Mean difference after log2(x+1)" = "log2_then_diff", "log2 of raw mean ratio" = "ratio_then_log2"), selected = "log2_then_diff"), selectInput("volcano_test_method", "Statistical test", choices = c("limma" = "limma", "t test" = "ttest"), selected = "limma"), selectInput("volcano_sig_metric", "P-value threshold type", choices = c("BH-adjusted p value" = "adj_p", "P value" = "raw_p"), selected = "adj_p"), numericInput("log2fc", "log2FC cutoff", 1, min = 0), numericInput("adj_p_cutoff", "BH-adjusted p value cutoff", 0.05, min = 0, max = 1), numericInput("raw_p_cutoff", "P value cutoff", 0.05, min = 0, max = 1), size_inputs("volcano"), export_input("volcano"), actionButton("run_volcano", "Generate volcano", class = "btn-primary"))),
-      da2_card(tagList(
-        div(class = "small-note", "New-model DA uses the selected groups together in one validated group-mean model. Positive effects are comparison - reference. The legacy Volcano card above remains available for V2.1-compatible limma/Welch output."),
-        div(class = "section-label", "Run differential analysis"),
-        selectInput("da2_engine", "DA 2.0 statistical engine", choices = c("limma" = "limma", "proDA" = "proDA"), selected = "limma"),
-        uiOutput("da2_engine_status"), uiOutput("da2_group_controls"), uiOutput("da2_subject_control"), uiOutput("da2_scale_control"), uiOutput("da2_proda_controls"),
-        numericInput("da2_min_valid_fraction", "Minimum observed fraction per protein (default: all non-missing proteins)", 0, min = 0, max = 1, step = 0.05),
-        selectInput("da2_contrast_mode", "Contrast generation", choices = c("Reference vs others" = "reference_vs_others", "Selected directed pairwise" = "selected_pairwise", "All pairwise (one deterministic direction)" = "all_pairwise", "Custom weighted group contrast (advanced)" = "custom_weighted"), selected = "reference_vs_others"),
-        uiOutput("da2_pair_controls"), checkboxInput("da2_advanced_open", "Open advanced contrast controls", FALSE), uiOutput("da2_custom_weights"),
-        checkboxInput("da2_request_overall", "Request overall group test when K >= 3", TRUE),
-        div(class = "small-note", "Overall test: whether any selected-group effect exists overall. It has no direction, logFC, Up, or Down label and does not gate pairwise contrasts."),
-        selectInput("da2_sig_metric", "Volcano significance display", choices = c("BH-adjusted q (within contrast)" = "adj_p", "Raw P (unadjusted display)" = "raw_p"), selected = "adj_p"),
-        numericInput("da2_effect_cutoff", "Model effect cutoff", 1, min = 0), numericInput("da2_q_cutoff", "BH q cutoff", 0.05, min = 0, max = 1), numericInput("da2_raw_p_cutoff", "Raw P cutoff", 0.05, min = 0, max = 1),
-        size_inputs("da2"), export_input("da2"), actionButton("run_da2", "Run Differential Analysis 2.0", class = "btn-primary"),
-        tags$hr(), div(class = "qc-section-title", "Run and design summary"), uiOutput("da2_design_summary"), textOutput("da2_contrast_message"), uiOutput("da2_contrast_summary"),
-        tags$hr(), div(class = "qc-section-title", "Multi-contrast summary"),
-        div(class = "small-note", "Multi-contrast summary consumes completed DA 2.0 results. Display selections and clustering do not refit limma/proDA or recalculate BH."),
-        uiOutput("da2_t7_controls"), actionButton("da2_t7_export", "Export multi-contrast tables and PDFs", class = "btn-outline-primary btn-sm")
-      ), navset_tab(
-        nav_panel("Volcano", div(class = "da2-preview-panel", uiOutput("da2_result_selector"), uiOutput("da2_result_note"), plotOutput("da2_volcano_plot", height = "380px"), actionButton("da2_export_selected", "Export selected contrast volcano PDF", class = "btn-outline-primary btn-sm"))),
-        nav_panel("Multi-contrast regulation summary", div(class = "da2-preview-panel", plotOutput("da2_t7_count_plot", height = "360px"), textOutput("da2_t7_note"))),
-        nav_panel("Effect heatmap", div(class = "da2-preview-panel", plotOutput("da2_t7_heatmap", height = "520px")))
-      )),
-      analysis_card("exprhm", "Expression heatmap", tagList(numericInput("hm_top", "Top variable proteins", 100, min = 5), heatmap_display_controls("hm"), heatmap_size_inputs("exprhm"), export_input("exprhm"), actionButton("run_exprhm", "Generate heatmap", class = "btn-primary")))
+        plot_workspace(
+          quant_tab("volcano", "Volcano", "Volcano plot", "Generate volcano",
+            tagList(
+              div(class = "p4-fields quant-stack",
+                abundance_input("volcano"),
+                uiOutput("volcano_groups"),
+                selectInput("volcano_fc_method", "log2FC calculation", choices = c("Mean difference on selected scale" = "log2_then_diff", "log2 of raw mean ratio" = "ratio_then_log2"), selected = "log2_then_diff"),
+                selectInput("volcano_test_method", "Statistical test", choices = c("limma" = "limma", "t test" = "ttest"), selected = "limma")),
+              p4_group("Significance thresholds",
+                div(class = "p4-wide", selectInput("volcano_sig_metric", "P-value threshold type", choices = c("BH-adjusted p value" = "adj_p", "P value" = "raw_p"), selected = "adj_p")),
+                numericInput("log2fc", "log2FC cutoff", 1, min = 0),
+                numericInput("adj_p_cutoff", "BH-adjusted p value cutoff", 0.05, min = 0, max = 1),
+                numericInput("raw_p_cutoff", "P value cutoff", 0.05, min = 0, max = 1), expanded = TRUE),
+              quant_export("volcano"))),
+          quant_tab("da2", "Differential Analysis 2.0", "Differential Analysis 2.0", "Run DA 2.0",
+            tagList(
+              div(class = "p4-fields quant-stack",
+                div(class = "small-note", "New-model DA uses the selected groups together in one validated group-mean model. Positive effects are comparison - reference. The legacy Volcano tab remains available for V2.1-compatible limma/Welch output."),
+                selectInput("da2_engine", "DA 2.0 statistical engine", choices = c("limma" = "limma", "proDA" = "proDA"), selected = "limma"),
+                uiOutput("da2_engine_status"), uiOutput("da2_group_controls"), uiOutput("da2_subject_control"), uiOutput("da2_scale_control"), uiOutput("da2_proda_controls"),
+                numericInput("da2_min_valid_fraction", "Minimum observed fraction per protein (default: all non-missing proteins)", 0, min = 0, max = 1, step = 0.05)),
+              p4_group("Contrasts",
+                div(class = "p4-wide", selectInput("da2_contrast_mode", "Contrast generation", choices = c("Reference vs others" = "reference_vs_others", "Selected directed pairwise" = "selected_pairwise", "All pairwise (one deterministic direction)" = "all_pairwise", "Custom weighted group contrast (advanced)" = "custom_weighted"), selected = "reference_vs_others")),
+                uiOutput("da2_pair_controls"), checkboxInput("da2_advanced_open", "Open advanced contrast controls", FALSE), uiOutput("da2_custom_weights"),
+                checkboxInput("da2_request_overall", "Request overall group test when K >= 3", TRUE),
+                div(class = "small-note", "Overall test: whether any selected-group effect exists overall. It has no direction, logFC, Up, or Down label and does not gate pairwise contrasts."),
+                textOutput("da2_contrast_message"), expanded = TRUE),
+              p4_group("Significance thresholds",
+                div(class = "p4-wide", selectInput("da2_sig_metric", "Volcano significance display", choices = c("BH-adjusted q (within contrast)" = "adj_p", "Raw P (unadjusted display)" = "raw_p"), selected = "adj_p")),
+                numericInput("da2_effect_cutoff", "Model effect cutoff", 1, min = 0), numericInput("da2_q_cutoff", "BH q cutoff", 0.05, min = 0, max = 1), numericInput("da2_raw_p_cutoff", "Raw P cutoff", 0.05, min = 0, max = 1), expanded = TRUE),
+              quant_export("da2")),
+            tagList(
+              div(class = "quant-views da-views",
+                navset_tab(
+                  nav_panel("Volcano", div(class = "da2-preview-panel", uiOutput("da2_result_selector"), uiOutput("da2_result_note"), plotOutput("da2_volcano_plot", height = "380px"), actionButton("da2_export_selected", "Export selected contrast volcano PDF", class = "btn-outline-primary btn-sm"))),
+                  nav_panel("Multi-contrast regulation summary", div(class = "da2-preview-panel", plotOutput("da2_t7_count_plot", height = "360px"), textOutput("da2_t7_note"))),
+                  nav_panel("Effect heatmap", div(class = "da2-preview-panel", plotOutput("da2_t7_heatmap", height = "520px"))))),
+              tags$details(class = "p4-files quant-summary", tags$summary("Multi-contrast settings & export"),
+                div(class = "small-note", "Multi-contrast summary consumes completed DA 2.0 results. Display selections and clustering do not refit limma/proDA or recalculate BH."),
+                uiOutput("da2_t7_controls"), actionButton("da2_t7_export", "Export multi-contrast tables and PDFs", class = "btn-outline-primary btn-sm")),
+              tags$details(class = "p4-files quant-summary", tags$summary("Run and design summary"),
+                uiOutput("da2_design_summary"), uiOutput("da2_contrast_summary")))),
+          quant_tab("exprhm", "Expression heatmap", "Expression heatmap", "Generate heatmap",
+            tagList(
+              div(class = "p4-fields quant-stack", abundance_input("exprhm"),
+                numericInput("hm_top", "Top variable proteins", 100, min = 5)),
+              p4_group("Clustering & appearance", heatmap_display_controls("hm"), expanded = TRUE),
+              quant_export("exprhm", heatmap = TRUE)))
         )
       ),
-      nav_panel("Page 4",
-        quant_page(
-      analysis_card("rf", "Random forest feature selection", tagList(ml_common_inputs("rf"), stability_inputs("rf", "rf"), numericInput("rf_ntree", "Random forest ntree", 500, min = 50), textInput("rf_mtry", "Random forest mtry", "Auto"), div(class = "small-note", "Feature ranking uses the stability score; MeanDecreaseGini is retained as a diagnostic."), numericInput("rf_top", "Top RF selected features", 50, min = 5), size_inputs("rf"), palette_input("rf"), export_input("rf"), actionButton("run_rf", "Generate RF selection", class = "btn-primary"))),
-      analysis_card("l1", "L1 feature selection", tagList(ml_common_inputs("l1"), stability_inputs("l1", "l1"), numericInput("l1_alpha", "L1 alpha (1 = LASSO; 0-1 = elastic net)", 1, min = 0, max = 1), selectInput("l1_lambda", "Lambda selection", choices = lambda_selection_choices, selected = "lambda.1se"), textInput("l1_folds", "Cross-validation folds", "Auto"), numericInput("l1_top", "Top L1 features", 50, min = 5), size_inputs("l1"), palette_input("l1"), export_input("l1"), actionButton("run_l1", "Generate L1 feature plot", class = "btn-primary"))),
-      analysis_card("rfl1", "RF + L1 combined feature selection", tagList(ml_common_inputs("rfl1"), stability_inputs("rfl1", "rfl1"), numericInput("rfl1_ntree", "Random forest ntree", 500, min = 50), textInput("rfl1_mtry", "Random forest mtry", "Auto"), numericInput("rfl1_alpha", "L1 alpha (1 = LASSO; 0-1 = elastic net)", 1, min = 0, max = 1), selectInput("rfl1_lambda", "Lambda selection", choices = lambda_selection_choices, selected = "lambda.1se"), textInput("rfl1_folds", "Cross-validation folds", "Auto"), numericInput("rfl1_top", "Top combined features", 50, min = 5), size_inputs("rfl1"), palette_input("rfl1"), export_input("rfl1"), actionButton("run_rfl1", "Generate combined features", class = "btn-primary"))),
-      analysis_card("feature_umap", "Feature-protein UMAP", tagList(selectInput("feature_umap_source", "Selected feature source", choices = feature_source_choices, selected = "rf"), numericInput("feature_top_umap", "Use top N selected features", 50, min = 5), numericInput("feature_umap_min_valid", "Minimum valid fraction", 0.5, min = 0, max = 1, step = 0.05), div(class = "small-note", "Selected proteins must have valid quantitative values in at least this fraction of samples before UMAP."), numericInput("feature_umap_neighbors", "n_neighbors", 10, min = 2), numericInput("feature_umap_min_dist", "min_dist", 0.1, min = 0, max = 1, step = 0.05), size_inputs("feature_umap"), palette_input("feature_umap"), export_input("feature_umap"), actionButton("run_feature_umap", "Generate feature UMAP", class = "btn-primary"))),
-      analysis_card("feature_hm", "Feature-protein heatmap", tagList(selectInput("feature_hm_source", "Selected feature source", choices = feature_source_choices, selected = "rf"), numericInput("feature_top_hm", "Use top N selected features", 50, min = 5), heatmap_display_controls("feature_hm"), heatmap_size_inputs("feature_hm"), export_input("feature_hm"), actionButton("run_feature_hm", "Generate feature heatmap", class = "btn-primary")))
-        )
-      ),
+      nav_panel("Page 4", p4_workspace()),
       nav_panel("Page 5",
-        quant_page(
-      analysis_card("sling", "Slingshot pseudotime", tagList(selectInput("sling_reduction", "Reduction", choices = c("PCA", "UMAP")), div(class = "small-note", "If groups have time/order: Start = earliest/control, End = final group. For exploratory analysis: Start = control, End = None."), uiOutput("slingshot_groups"), numericInput("sling_top", "Top pseudotime proteins", 50, min = 2), size_inputs("sling"), numericInput("sling_heatmap_w_pt", "Top heatmap PDF width (pt)", default_expr_heatmap_width_pt, min = 100), numericInput("sling_heatmap_h_pt", "Top heatmap PDF height (pt)", default_expr_heatmap_height_pt, min = 100), palette_input("sling"), export_input("sling"), actionButton("run_sling", "Generate Slingshot", class = "btn-primary")))
-        )
+        div(class = "plot-workspace",
+          quant_layout("sling", "Slingshot pseudotime", "Generate Slingshot",
+            tagList(
+              div(class = "p4-fields quant-stack",
+                abundance_input("sling"),
+                selectInput("sling_reduction", "Reduction", choices = c("PCA", "UMAP")),
+                div(class = "small-note", "If groups have time/order: Start = earliest/control, End = final group. For exploratory analysis: Start = control, End = None."),
+                uiOutput("slingshot_groups"),
+                numericInput("sling_top", "Top pseudotime proteins", 50, min = 2)),
+              p4_group("Plot & export",
+                div(class = "p4-wide", palette_input("sling")),
+                size_inputs("sling"),
+                numericInput("sling_heatmap_w_pt", "Top heatmap PDF width (pt)", default_expr_heatmap_width_pt, min = 100),
+                numericInput("sling_heatmap_h_pt", "Top heatmap PDF height (pt)", default_expr_heatmap_height_pt, min = 100),
+                div(class = "p4-wide", export_input("sling")), expanded = TRUE)),
+            tagList(uiOutput("sling_jump"), uiOutput("sling_preview_ui", class = "p4-preview"),
+              uiOutput("sling_preview_controls"))))
       )
     )
   ),
   nav_panel("Protein Explorer",
-    analysis_card("explorer", "Protein Explorer", tagList(
+    div(class = "wb-page wb-explorer", workbench(tagList(
       div(class = "small-note", "Select quantified AnalysisIDs through exact identifier lookup. Ambiguous matches require an explicit candidate choice; protein-group members identify the quantified group row and are not split into separate proteins."),
       div(class = "explorer-control-grid",
         div(class = "explorer-control-column",
-          div(class = "explorer-control-section", div(class = "section-label", "Lookup and protein selection"), uiOutput("explorer_lookup_field_ui"), textAreaInput("explorer_queries", "Protein queries (one per line)", value = "", rows = 4, placeholder = "AnalysisID, gene, accession, protein name, or protein group"), actionButton("explorer_resolve", "Resolve queries", class = "btn-outline-primary btn-sm"), uiOutput("explorer_resolution_status"), uiOutput("explorer_resolution_table_ui"), uiOutput("explorer_candidate_ui"), uiOutput("explorer_selected_controls"), uiOutput("explorer_selected_table_ui")),
-          div(class = "explorer-control-section", div(class = "section-label", "Pairing and missingness"), uiOutput("explorer_pair_table_ui"), uiOutput("explorer_missingness_table_ui"))
+          tags$details(open = NA, tags$summary("Lookup and protein selection"), uiOutput("explorer_lookup_field_ui"), textAreaInput("explorer_queries", "Protein queries (one per line)", value = "", rows = 4, placeholder = "AnalysisID, gene, accession, protein name, or protein group"), actionButton("explorer_resolve", "Resolve queries", class = "btn-outline-primary btn-sm"), uiOutput("explorer_resolution_status"), uiOutput("explorer_resolution_table_ui"), uiOutput("explorer_candidate_ui"), uiOutput("explorer_selected_controls"), uiOutput("explorer_selected_table_ui")),
+          tags$details(tags$summary("Pairing and missingness"), uiOutput("explorer_pair_table_ui"), uiOutput("explorer_missingness_table_ui"))
         ),
         div(class = "explorer-control-column",
-          div(class = "explorer-control-section", div(class = "section-label", "Display and comparison"), selectInput("explorer_plot_mode", "Plot mode", choices = c("Boxplot + individual sample points" = "boxplot_points", "Boxplot" = "boxplot", "Violin" = "violin", "Individual sample points" = "points", "Violin + individual sample points" = "violin_points"), selected = "boxplot_points"), selectInput("explorer_scale", "Display scale", choices = c("log2(x + 1) (default raw-linear display)" = "log2p1", "Raw imported abundance" = "raw", "Already-log2 (explicit declaration)" = "already_log2"), selected = "log2p1"), selectInput("explorer_y_scale", "Panel y-axis", choices = c("Free y per protein (default)" = "free", "Common y across panel" = "common", "Display-only per-protein z-score" = "zscore"), selected = "free"), selectInput("explorer_summary_overlay", "Mean overlay", choices = c("None" = "none", "Mean" = "mean", "Mean +/- SD" = "mean_sd", "Mean +/- SEM" = "mean_sem"), selected = "none"), checkboxInput("explorer_subject_lines", "Show Subject connecting lines when structurally valid", TRUE), numericInput("explorer_point_size", "Individual point size", 1.8, min = 0.2, max = 6, step = 0.1)),
-          div(class = "explorer-control-section", div(class = "section-label", "PDF settings and generate"), size_inputs("explorer"), palette_input("explorer"), checkboxInput("explorer_stats_enabled", "Enable optional exploratory comparison (default off)", FALSE), uiOutput("explorer_stat_controls"), export_input("explorer"), actionButton("run_explorer", "Generate Protein Explorer panel", class = "btn-primary"))
+          tags$details(open = NA, tags$summary("Display and comparison"), selectInput("explorer_plot_mode", "Plot mode", choices = c("Boxplot + individual sample points" = "boxplot_points", "Boxplot" = "boxplot", "Violin" = "violin", "Individual sample points" = "points", "Violin + individual sample points" = "violin_points"), selected = "boxplot_points"), selectInput("explorer_scale", "Display and test scale", choices = c("log2(x + 1) (default raw-linear display)" = "log2p1", "Log2(x)" = "log2_raw", "Raw imported abundance" = "raw", "Already-log2 (explicit declaration)" = "already_log2"), selected = "log2p1"), selectInput("explorer_y_scale", "Panel y-axis", choices = c("Free y per protein (default)" = "free", "Common y across panel" = "common", "Display-only per-protein z-score" = "zscore"), selected = "free"), selectInput("explorer_summary_overlay", "Mean overlay", choices = c("None" = "none", "Mean" = "mean", "Mean +/- SD" = "mean_sd", "Mean +/- SEM" = "mean_sem"), selected = "none"), checkboxInput("explorer_subject_lines", "Show Subject connecting lines when structurally valid", TRUE), numericInput("explorer_point_size", "Individual point size", 1.8, min = 0.2, max = 6, step = 0.1), palette_input("explorer")),
+          tags$details(tags$summary("Optional comparison"), checkboxInput("explorer_stats_enabled", "Enable optional exploratory comparison (default off)", FALSE), uiOutput("explorer_stat_controls"))
         )
       ),
-      div(class = "small-note", "Exploratory P-values use one selected directed two-group comparison across the whole panel. BH is within the selected protein panel, not proteome-wide FDR. Subject lines are visualization only and do not imply that a paired test was run.")
-    ))
+      div(class = "small-note", "Exploratory P-values use one selected directed two-group comparison across the whole panel. BH is within the selected protein panel, not proteome-wide FDR. Subject lines are visualization only and do not imply that a paired test was run."),
+      tags$details(id = "explorer_pdf", class = "wb-export",
+          tags$summary("Plot & export"),
+          div(class = "wb-dimensions", size_inputs("explorer")), export_input("explorer"))
+    ), tagList(uiOutput("explorer_preview_ui"), uiOutput("explorer_preview_controls")),
+      actions = div(class = "wb-bar",
+        actionButton("reset_explorer", "Restore defaults", class = "btn-outline-secondary btn-sm"),
+        actionButton("run_explorer", "Generate panel", class = "btn-primary")),
+      footer = tags$details(class = "wb-files", tags$summary("Output files"),
+        uiOutput("explorer_output_summary")))
+    )
   ),
+  nav_panel("Time-course", timecourse_ui("timecourse")),
   nav_panel("Exported files", card(card_header("Current output directory"), textOutput("outdir_text"), DTOutput("file_table"))),
   nav_spacer(),
   nav_item(actionButton("about_app", "About", class = "btn-outline-secondary btn-sm")),
@@ -368,24 +491,33 @@ server <- function(input, output, session) {
       tags$p("Developed and maintained by Wenjia Zhang"),
       tags$p("An independent personal software project, freely available for proteomics data analysis."),
       tags$p("Official releases are recommended for analytical consistency and reproducibility."),
+      tags$p(tags$strong("Current build status: "), proteopostz_version_info()$stage_status),
       tags$p("Copyright © 2026 Wenjia Zhang (original portions)."),
       tags$p(tags$a(href = "https://github.com/ZhangWenJia-fdu/Proteo-PostZ",
                     "https://github.com/ZhangWenJia-fdu/Proteo-PostZ")),
       tags$p("Original R/Shiny application: GPL-3.0-or-later. Original C# desktop host: MIT."),
-      tags$p(tags$a(href = "https://github.com/ZhangWenJia-fdu/Proteo-PostZ/releases/tag/v2.2.1", "V2.2.1 downloads and source code")),
+      tags$p(tags$a(href = "https://github.com/ZhangWenJia-fdu/Proteo-PostZ/releases", "Releases and source code (previous stable: V2.2.1)")),
       tags$p("See docs/SOFTWARE_LICENSE.md and docs/THIRD_PARTY_NOTICES.md in the installation directory."),
       tags$p("Provided as is, without warranty."),
       easyClose = TRUE, footer = modalButton("Close")
     ))
   }, ignoreInit = TRUE)
   rv <- reactiveValues(data = NULL, groups = NULL, preview = list(), preview_files = list(), preview_index = list(), preview_token = list(), status = list(), output_summary = list(), rf_features = NULL, ml_results = list(rf = NULL, l1 = NULL, rfl1 = NULL), load_error = NULL, outdir_error = default_output_error, explorer_resolution = protein_explorer_empty_resolution(), explorer_selected = character(), explorer_observations = NULL, explorer_pair_report = NULL, explorer_snapshot = NULL, explorer_stale = FALSE, da2_result = NULL, da2_snapshot = NULL, da2_stale = FALSE, da2_dataset_token = 0L, da2_selected_contrast = NULL)
+  # 每个会话至多保留一张高清临时图。换页或重新生成后，旧图不再复用。
+  explorer_hd <- new.env(parent = emptyenv())
+  explorer_hd$template <- tempfile("explorer-", fileext = "-%d.%s")
+  explorer_hd$file <- sprintf(explorer_hd$template, 1L, "png")
+  clear_explorer_hd <- function() {
+    explorer_hd$key <- NULL
+    if (file.exists(explorer_hd$file)) unlink(explorer_hd$file)
+  }
+  session$onSessionEnded(clear_explorer_hd)
   explorer_index_cache <- reactiveVal(NULL)
   ids <- c("idbar","venn","upset","phys","cor","rank","cv","pca","umap","tsne","volcano","exprhm","rf","l1","rfl1","feature_umap","feature_hm","sling","explorer")
 
   observeEvent(input$exit_app, {
-    showNotification("Exiting app and stopping the Shiny session...", type = "message", duration = 2)
-    session$close()
-    session$onFlushed(function() shiny::stopApp(), once = TRUE)
+    try(tc_worker_cleanup_all(), silent = TRUE)
+    shiny::stopApp()
   }, ignoreInit = TRUE)
 
   for (id in ids) {
@@ -399,6 +531,29 @@ server <- function(input, output, session) {
       })
       output[[paste0(.id, "_preview")]] <- renderImage({
         p <- preview_file_or_null(rv$preview[[.id]])
+        if (.id == "explorer") {
+          key <- list(p, rv$preview_token[[.id]])
+          if (!is.null(explorer_hd$key) && !identical(key, explorer_hd$key)) clear_explorer_hd()
+          if (!is.null(p) && isTRUE(input$explorer_expanded)) {
+            pdfs <- rv$output_summary[[.id]]$pdfs
+            prefix <- paste0(tools::file_path_sans_ext(pdfs), "_preview_")
+            pdf <- pdfs[startsWith(p, prefix)]
+            if (length(pdf) == 1L && file.exists(pdf)) {
+              p <- tryCatch({
+                if (!identical(key, explorer_hd$key) || !file.exists(explorer_hd$file)) {
+                  size <- pdftools::pdf_pagesize(pdf)[1, c("width", "height")]
+                  dpi <- min(432, floor(72 * 2200 / max(size)))
+                  if (dpi > 144) {
+                    pdftools::pdf_convert(pdf, format = "png", pages = 1, dpi = dpi,
+                                          filenames = explorer_hd$template, verbose = FALSE)
+                    explorer_hd$key <- key
+                  }
+                }
+                if (identical(key, explorer_hd$key)) explorer_hd$file else p
+              }, error = function(e) { clear_explorer_hd(); p })
+            }
+          }
+        }
         req(p)
         list(src = p, contentType = "image/png", alt = paste(.id, "preview"), width = "100%", `data-refresh` = rv$preview_token[[.id]] %||% 0)
       }, deleteFile = FALSE)
@@ -433,6 +588,29 @@ server <- function(input, output, session) {
       output[[paste0(.id, "_output_summary")]] <- renderUI({ output_summary_content(rv$output_summary[[.id]]) })
     })
   }
+
+  # 按已生成的预览文件定位，缺少某张图时不按固定位置猜测。
+  output$sling_jump <- renderUI({
+    files <- rv$preview_files[["sling"]]
+    if (length(files) < 2L) return(NULL)
+    labels <- c(slingshot_pseudotime_trajectory = "Trajectory", UMAP_by_stage = "Stage",
+                UMAP_by_pseudotime = "Pseudotime", Top_pseudotime_proteins_heatmap = "Top proteins")
+    keys <- sub("_preview_.*$", "", basename(files))
+    current <- rv$preview_index[["sling"]] %||% 1L
+    div(class = "sling-views", lapply(seq_along(files), function(i) {
+      label <- if (keys[i] %in% names(labels)) labels[[keys[i]]] else paste("Plot", i)
+      tags$button(type = "button", class = if (i == current) "btn btn-primary btn-sm" else "btn btn-light btn-sm",
+        `aria-pressed` = if (i == current) "true" else "false",
+        onclick = sprintf("Shiny.setInputValue('sling_view', %d, {priority:'event'})", i), label)
+    }))
+  })
+  observeEvent(input$sling_view, {
+    files <- rv$preview_files[["sling"]]
+    i <- input$sling_view
+    req(i %in% seq_along(files))
+    rv$preview_index[["sling"]] <- i
+    rv$preview[["sling"]] <- files[[i]]
+  })
 
   qc_preview_ids <- c(
     "qc_sample_missingness_preview",
@@ -513,13 +691,20 @@ server <- function(input, output, session) {
       )
     )
   }
+  reset_quant_selection <- function(id) {
+    updateSelectInput(session, paste0(id, "_subset"), selected = "all")
+    for (suffix in c("_samples", "_groups")) updateSelectizeInput(session, paste0(id, suffix), selected = character())
+  }
   clear_loaded_input <- function() {
+    for (id in c("qc", "cor", "cv")) reset_quant_selection(id)
     old_pngs <- unlist(rv$preview_files, use.names = FALSE)
     if (length(old_pngs) > 0) unlink(existing_files(old_pngs), force = TRUE)
     rv$data <- NULL
+    rv$timecourse_input <- NULL
     rv$groups <- NULL
     rv$rf_features <- NULL
     rv$ml_results <- list(rf = NULL, l1 = NULL, rfl1 = NULL)
+    rv$ml_modes <- list()
     rv$preview <- list()
     rv$preview_files <- list()
     rv$preview_index <- list()
@@ -542,12 +727,21 @@ server <- function(input, output, session) {
   }
   observeEvent(input$input_family, {
     clear_loaded_input()
-    if (!identical(input$input_family, "standard_matrix")) updateSelectInput(session, "standard_zero_mode", selected = "")
+    if (!identical(input$input_family, "standard_matrix")) {
+      updateSelectInput(session, "standard_zero_mode", selected = "")
+      updateCheckboxInput(session, "standard_accessions", value = FALSE)
+    }
   }, ignoreInit = TRUE)
   observeEvent(input$dia_format, { if (!is.null(rv$data)) clear_loaded_input() }, ignoreInit = TRUE)
   observeEvent(input$dda_format, { if (!is.null(rv$data)) clear_loaded_input() }, ignoreInit = TRUE)
   observeEvent(input$file_path, { clear_loaded_input() }, ignoreInit = TRUE)
   observeEvent(input$row_id, { if (!is.null(rv$data)) clear_loaded_input() }, ignoreInit = TRUE)
+  observeEvent(input$standard_accessions, {
+    if (is_standard_matrix_data() && !identical(isTRUE(rv$data$standard_accessions), isTRUE(input$standard_accessions))) {
+      clear_loaded_input()
+      showNotification("Enrichment mapping changed. Click Load data again.", type = "warning")
+    }
+  }, ignoreInit = TRUE, priority = 100)
   observeEvent(input$standard_zero_mode, {
     if (is_standard_matrix_data()) clear_loaded_input()
   }, ignoreInit = TRUE)
@@ -574,6 +768,8 @@ server <- function(input, output, session) {
       Metric = c(
         "File type",
         "First column name",
+        "First column as UniProt accessions for enrichment",
+        "Atypical accession formats",
         "Feature count",
         "Sample count",
         "Zero handling mode",
@@ -588,6 +784,8 @@ server <- function(input, output, session) {
       Value = c(
         toupper(tools::file_ext(input$file_path)),
         dat$feature_column_name,
+        if (isTRUE(dat$standard_accessions)) "Yes" else "No",
+        dat$accession_format_exceptions %||% "Not checked",
         nrow(dat$quantity),
         ncol(dat$quantity),
         paste0(dat$missingness_mode, " - ", dat$missingness_mode_label),
@@ -630,6 +828,8 @@ server <- function(input, output, session) {
     unlink(probe)
     normalizePath(path, winslash = "/", mustWork = TRUE)
   }
+  timecourse_server("timecourse", reactive(rv$data), reactive(rv$da2_dataset_token),
+    function() req(rv$timecourse_input), ensure_output_dir)
   observeEvent(input$outdir, {
     rv$outdir_error <- tryCatch({ ensure_output_dir(); NULL }, error = function(e) conditionMessage(e))
   }, ignoreInit = FALSE)
@@ -644,15 +844,15 @@ server <- function(input, output, session) {
   observeEvent(input$reset_idbar, { reset_common("idbar") })
   observeEvent(input$reset_venn, { updateNumericInput(session, "venn_min_reps", value = 1); reset_common("venn") })
   observeEvent(input$reset_upset, { updateNumericInput(session, "upset_min_reps", value = 1); reset_common("upset", palette = FALSE) })
-  observeEvent(input$reset_phys, { updateNumericInput(session, "phys_min_reps", value = 1); updateSelectInput(session, "annotation_preset", selected = "human"); updateTextInput(session, "annotation_file", value = default_annotation_file); reset_common("phys") })
-  observeEvent(input$reset_cor, { cluster_k <- if (is.null(rv$data)) 1 else length(levels(group_info()$Group)); cor_auto_cluster_k(cluster_k); updateSelectInput(session, "cor_method", selected = "pearson"); updateSelectInput(session, "cor_order", selected = "original"); updateSelectInput(session, "cor_cluster_distance", selected = "one_minus_correlation"); updateSelectInput(session, "cor_cluster_linkage", selected = "complete"); updateNumericInput(session, "cor_cluster_k", value = cluster_k); updateNumericInput(session, "cor_digits", value = 2); updateNumericInput(session, "cor_font", value = 8); updateSelectInput(session, "cor_color", selected = "blue_white_red"); updateNumericInput(session, "cor_min", value = -1); updateNumericInput(session, "cor_max", value = 1); reset_common("cor", palette = FALSE, width_pt = default_cor_heatmap_width_pt, height_pt = default_cor_heatmap_height_pt) })
-  observeEvent(input$reset_qc, { updateNumericInput(session, "qc_heatmap_top_n", value = 200); reset_common("qc", width_pt = 420, height_pt = 300); updateNumericInput(session, "qc_heatmap_w_pt", value = 480); updateNumericInput(session, "qc_heatmap_h_pt", value = 650) })
+  observeEvent(input$reset_phys, { updateNumericInput(session, "phys_min_reps", value = 1); updateCheckboxInput(session, "phys_sqrt_axis", value = FALSE); updateSelectInput(session, "annotation_preset", selected = "human"); updateTextInput(session, "annotation_file", value = default_annotation_file); reset_common("phys") })
+  observeEvent(input$reset_cor, { reset_quant_selection("cor"); updateSelectInput(session, "cor_missing", selected = "pairwise"); updateNumericInput(session, "cor_min_shared", value = 3); updateSelectInput(session, "cor_transform", selected = "log2p1"); cluster_k <- if (is.null(rv$data)) 1 else length(levels(group_info()$Group)); cor_auto_cluster_k(cluster_k); updateSelectInput(session, "cor_method", selected = "pearson"); updateSelectInput(session, "cor_order", selected = "original"); updateSelectInput(session, "cor_cluster_distance", selected = "one_minus_correlation"); updateSelectInput(session, "cor_cluster_linkage", selected = "complete"); updateNumericInput(session, "cor_cluster_k", value = cluster_k); updateSelectInput(session, "cor_style", selected = "clean"); updateCheckboxInput(session, "cor_numbers", value = TRUE); updateNumericInput(session, "cor_digits", value = 2); updateNumericInput(session, "cor_font", value = 8); updateSelectInput(session, "cor_color", selected = "blue_white_red"); updateNumericInput(session, "cor_min", value = -1); updateNumericInput(session, "cor_max", value = 1); reset_common("cor", palette = FALSE, width_pt = default_cor_heatmap_width_pt, height_pt = default_cor_heatmap_height_pt) })
+  observeEvent(input$reset_qc, { reset_quant_selection("qc"); updateSelectInput(session, "qc_box_scope", selected = "all"); updateSelectInput(session, "qc_transform", selected = "log2p1"); updateNumericInput(session, "qc_heatmap_top_n", value = 200); reset_common("qc", width_pt = 420, height_pt = 300); updateNumericInput(session, "qc_heatmap_w_pt", value = 480); updateNumericInput(session, "qc_heatmap_h_pt", value = 650) })
   observeEvent(input$reset_rank, { updateSelectInput(session, "rank_transform", selected = "log2"); reset_common("rank") })
-  observeEvent(input$reset_cv, { updateNumericInput(session, "cv_max", value = 60); reset_common("cv") })
-  observeEvent(input$reset_pca, { updateNumericInput(session, "pca_min_valid", value = 0.5); reset_common("pca") })
-  observeEvent(input$reset_umap, { updateNumericInput(session, "umap_min_valid", value = 0.5); updateNumericInput(session, "umap_neighbors", value = 10); updateNumericInput(session, "umap_min_dist", value = 0.1); reset_common("umap") })
-  observeEvent(input$reset_tsne, { updateNumericInput(session, "tsne_min_valid", value = 0.5); updateTextInput(session, "tsne_perplexity", value = "Auto"); updateNumericInput(session, "tsne_max_iter", value = 1000); reset_common("tsne") })
-  observeEvent(input$reset_volcano, { updateSelectInput(session, "volcano_fc_method", selected = "log2_then_diff"); updateSelectInput(session, "volcano_test_method", selected = "limma"); updateSelectInput(session, "volcano_sig_metric", selected = "adj_p"); updateNumericInput(session, "log2fc", value = 1); updateNumericInput(session, "adj_p_cutoff", value = 0.05); updateNumericInput(session, "raw_p_cutoff", value = 0.05); reset_common("volcano", palette = FALSE) })
+  observeEvent(input$reset_cv, { reset_quant_selection("cv"); updateSelectInput(session, "cv_input_scale", selected = "linear"); updateSelectInput(session, "cv_scope", selected = "common"); updateSelectInput(session, "cv_rule", selected = "both"); updateNumericInput(session, "cv_both_count", value = 3); updateNumericInput(session, "cv_both_percent", value = 75); updateNumericInput(session, "cv_min_count", value = 2); updateSelectInput(session, "cv_min_percent", selected = "50"); updateSelectInput(session, "cv_range", selected = "full"); updateNumericInput(session, "cv_max", value = 60); reset_common("cv") })
+  observeEvent(input$reset_pca, { updateSelectInput(session, "pca_transform", selected = "log2p1"); updateNumericInput(session, "pca_min_valid", value = 0.5); reset_common("pca") })
+  observeEvent(input$reset_umap, { updateSelectInput(session, "umap_transform", selected = "log2p1"); updateNumericInput(session, "umap_min_valid", value = 0.5); updateNumericInput(session, "umap_neighbors", value = 10); updateNumericInput(session, "umap_min_dist", value = 0.1); reset_common("umap") })
+  observeEvent(input$reset_tsne, { updateSelectInput(session, "tsne_transform", selected = "log2p1"); updateNumericInput(session, "tsne_min_valid", value = 0.5); updateTextInput(session, "tsne_perplexity", value = "Auto"); updateNumericInput(session, "tsne_max_iter", value = 1000); reset_common("tsne") })
+  observeEvent(input$reset_volcano, { updateSelectInput(session, "volcano_transform", selected = "log2p1"); updateSelectInput(session, "volcano_fc_method", selected = "log2_then_diff"); updateSelectInput(session, "volcano_test_method", selected = "limma"); updateSelectInput(session, "volcano_sig_metric", selected = "adj_p"); updateNumericInput(session, "log2fc", value = 1); updateNumericInput(session, "adj_p_cutoff", value = 0.05); updateNumericInput(session, "raw_p_cutoff", value = 0.05); reset_common("volcano", palette = FALSE) })
   observeEvent(input$reset_da2, {
     reset_groups <- if (is.null(rv$data)) NULL else levels(group_info()$Group)
     updateSelectizeInput(session, "da2_groups", selected = reset_groups)
@@ -685,13 +885,13 @@ server <- function(input, output, session) {
     updateSelectInput(session, paste0(prefix, "_group_palette"), selected = "npg")
     updateSelectInput(session, paste0(prefix, "_cluster_palette"), selected = "lancet")
   }
-  observeEvent(input$reset_exprhm, { updateNumericInput(session, "hm_top", value = 100); reset_heatmap_controls("hm"); reset_common("exprhm", palette = FALSE, width_pt = default_expr_heatmap_width_pt, height_pt = default_expr_heatmap_height_pt) })
-  observeEvent(input$reset_rf, { updateNumericInput(session, "rf_seed", value = 123); updateSelectInput(session, "rf_split_mode", selected = "auto"); updateNumericInput(session, "rf_train_prop", value = 0.7); updateCheckboxInput(session, "rf_small_sample", value = FALSE); updateNumericInput(session, "rf_stability_repeats", value = 50); updateNumericInput(session, "rf_stability_top_var_n", value = 200); updateNumericInput(session, "rf_stability_top20_weight", value = 0.35); updateNumericInput(session, "rf_stability_top50_weight", value = 0.25); updateNumericInput(session, "rf_stability_gini_weight", value = 0.10); updateNumericInput(session, "rf_top", value = 50); updateNumericInput(session, "rf_ntree", value = 500); updateTextInput(session, "rf_mtry", value = "Auto"); reset_common("rf") })
-  observeEvent(input$reset_l1, { updateNumericInput(session, "l1_seed", value = 123); updateSelectInput(session, "l1_split_mode", selected = "auto"); updateNumericInput(session, "l1_train_prop", value = 0.7); updateCheckboxInput(session, "l1_small_sample", value = FALSE); updateNumericInput(session, "l1_stability_repeats", value = 50); updateNumericInput(session, "l1_stability_top_var_n", value = 200); updateNumericInput(session, "l1_alpha", value = 1); updateSelectInput(session, "l1_lambda", selected = "lambda.1se"); updateTextInput(session, "l1_folds", value = "Auto"); updateNumericInput(session, "l1_top", value = 50); reset_common("l1") })
-  observeEvent(input$reset_rfl1, { updateNumericInput(session, "rfl1_seed", value = 123); updateSelectInput(session, "rfl1_split_mode", selected = "auto"); updateNumericInput(session, "rfl1_train_prop", value = 0.7); updateCheckboxInput(session, "rfl1_small_sample", value = FALSE); updateNumericInput(session, "rfl1_stability_repeats", value = 50); updateNumericInput(session, "rfl1_stability_top_var_n", value = 200); updateNumericInput(session, "rfl1_stability_rf_top20_weight", value = 0.35); updateNumericInput(session, "rfl1_stability_rf_top50_weight", value = 0.25); updateNumericInput(session, "rfl1_stability_l1_weight", value = 0.30); updateNumericInput(session, "rfl1_stability_gini_weight", value = 0.10); updateNumericInput(session, "rfl1_top", value = 50); updateNumericInput(session, "rfl1_ntree", value = 500); updateTextInput(session, "rfl1_mtry", value = "Auto"); updateNumericInput(session, "rfl1_alpha", value = 1); updateSelectInput(session, "rfl1_lambda", selected = "lambda.1se"); updateTextInput(session, "rfl1_folds", value = "Auto"); reset_common("rfl1") })
-  observeEvent(input$reset_feature_umap, { updateSelectInput(session, "feature_umap_source", selected = "rf"); updateNumericInput(session, "feature_top_umap", value = 50); updateNumericInput(session, "feature_umap_min_valid", value = 0.5); updateNumericInput(session, "feature_umap_neighbors", value = 10); updateNumericInput(session, "feature_umap_min_dist", value = 0.1); reset_common("feature_umap") })
-  observeEvent(input$reset_feature_hm, { updateSelectInput(session, "feature_hm_source", selected = "rf"); updateNumericInput(session, "feature_top_hm", value = 50); reset_heatmap_controls("feature_hm"); reset_common("feature_hm", palette = FALSE, width_pt = default_expr_heatmap_width_pt, height_pt = default_expr_heatmap_height_pt) })
-  observeEvent(input$reset_sling, { updateSelectInput(session, "sling_reduction", selected = "PCA"); updateNumericInput(session, "sling_top", value = 50); updateNumericInput(session, "sling_heatmap_w_pt", value = default_expr_heatmap_width_pt); updateNumericInput(session, "sling_heatmap_h_pt", value = default_expr_heatmap_height_pt); reset_common("sling") })
+  observeEvent(input$reset_exprhm, { updateSelectInput(session, "exprhm_transform", selected = "log2p1"); updateNumericInput(session, "hm_top", value = 100); reset_heatmap_controls("hm"); reset_common("exprhm", palette = FALSE, width_pt = default_expr_heatmap_width_pt, height_pt = default_expr_heatmap_height_pt) })
+  observeEvent(input$reset_rf, { updateSelectInput(session, "rf_transform", selected = "log2p1"); updateNumericInput(session, "rf_seed", value = 123); updateSelectInput(session, "rf_split_mode", selected = "auto"); updateNumericInput(session, "rf_train_prop", value = 0.7); updateCheckboxInput(session, "rf_small_sample", value = FALSE); updateNumericInput(session, "rf_stability_repeats", value = 50); updateNumericInput(session, "rf_stability_top_var_n", value = 200); updateNumericInput(session, "rf_stability_top20_weight", value = 0.35); updateNumericInput(session, "rf_stability_top50_weight", value = 0.25); updateNumericInput(session, "rf_stability_gini_weight", value = 0.10); updateNumericInput(session, "rf_top", value = 50); updateNumericInput(session, "rf_ntree", value = 500); updateTextInput(session, "rf_mtry", value = "Auto"); reset_common("rf") })
+  observeEvent(input$reset_l1, { updateSelectInput(session, "l1_transform", selected = "log2p1"); updateNumericInput(session, "l1_seed", value = 123); updateSelectInput(session, "l1_split_mode", selected = "auto"); updateNumericInput(session, "l1_train_prop", value = 0.7); updateCheckboxInput(session, "l1_small_sample", value = FALSE); updateNumericInput(session, "l1_stability_repeats", value = 50); updateNumericInput(session, "l1_stability_top_var_n", value = 200); updateNumericInput(session, "l1_alpha", value = 1); updateSelectInput(session, "l1_lambda", selected = "lambda.1se"); updateTextInput(session, "l1_folds", value = "Auto"); updateNumericInput(session, "l1_top", value = 50); reset_common("l1") })
+  observeEvent(input$reset_rfl1, { updateSelectInput(session, "rfl1_transform", selected = "log2p1"); updateNumericInput(session, "rfl1_seed", value = 123); updateSelectInput(session, "rfl1_split_mode", selected = "auto"); updateNumericInput(session, "rfl1_train_prop", value = 0.7); updateCheckboxInput(session, "rfl1_small_sample", value = FALSE); updateNumericInput(session, "rfl1_stability_repeats", value = 50); updateNumericInput(session, "rfl1_stability_top_var_n", value = 200); updateNumericInput(session, "rfl1_stability_rf_top20_weight", value = 0.35); updateNumericInput(session, "rfl1_stability_rf_top50_weight", value = 0.25); updateNumericInput(session, "rfl1_stability_l1_weight", value = 0.30); updateNumericInput(session, "rfl1_stability_gini_weight", value = 0.10); updateNumericInput(session, "rfl1_top", value = 50); updateNumericInput(session, "rfl1_ntree", value = 500); updateTextInput(session, "rfl1_mtry", value = "Auto"); updateNumericInput(session, "rfl1_alpha", value = 1); updateSelectInput(session, "rfl1_lambda", selected = "lambda.1se"); updateTextInput(session, "rfl1_folds", value = "Auto"); reset_common("rfl1") })
+  observeEvent(input$reset_feature_umap, { updateSelectInput(session, "feature_umap_transform", selected = "inherit"); updateSelectInput(session, "feature_umap_source", selected = "rf"); updateNumericInput(session, "feature_top_umap", value = 50); updateNumericInput(session, "feature_umap_min_valid", value = 0.5); updateNumericInput(session, "feature_umap_neighbors", value = 10); updateNumericInput(session, "feature_umap_min_dist", value = 0.1); reset_common("feature_umap") })
+  observeEvent(input$reset_feature_hm, { updateSelectInput(session, "feature_hm_transform", selected = "inherit"); updateSelectInput(session, "feature_hm_source", selected = "rf"); updateNumericInput(session, "feature_top_hm", value = 50); reset_heatmap_controls("feature_hm"); reset_common("feature_hm", palette = FALSE, width_pt = default_expr_heatmap_width_pt, height_pt = default_expr_heatmap_height_pt) })
+  observeEvent(input$reset_sling, { updateSelectInput(session, "sling_transform", selected = "log2p1"); updateSelectInput(session, "sling_reduction", selected = "PCA"); updateNumericInput(session, "sling_top", value = 50); updateNumericInput(session, "sling_heatmap_w_pt", value = default_expr_heatmap_width_pt); updateNumericInput(session, "sling_heatmap_h_pt", value = default_expr_heatmap_height_pt); reset_common("sling") })
   observeEvent(input$reset_explorer, {
     rv$explorer_resolution <- protein_explorer_empty_resolution()
     rv$explorer_selected <- character()
@@ -736,6 +936,33 @@ server <- function(input, output, session) {
     x <- gsub("\n", "\\\\n", x, fixed = TRUE)
     x
   }
+  feature_source_modes <- function(id) {
+    source <- input[[paste0(id, "_source")]]
+    keys <- if (source == "union") names(Filter(length, rv$ml_results)) else source
+    rv$ml_modes[keys]
+  }
+  cv_filter <- function() {
+    scope <- input$cv_scope %||% "common"
+    if (scope == "within") return(list(rule = "within", count = 2L))
+    if (scope == "common") return(list(rule = "percent", count = 2L, percent = 100))
+    rule <- input$cv_rule %||% "both"
+    if (rule == "both") return(list(rule = rule, count = input$cv_both_count %||% 3L,
+                                     percent = input$cv_both_percent %||% 75L))
+    count <- input$cv_min_count
+    pct <- input$cv_min_percent %||% "50"
+    list(rule = rule, count = if (rule == "count") count %||% 2L else 2L,
+         percent = if (rule == "percent") as.numeric(pct))
+  }
+
+  plot_mode <- function(id) {
+    mode <- input[[paste0(id, "_transform")]] %||% "log2p1"
+    if (mode == "inherit") {
+      modes <- unique(unlist(feature_source_modes(id), use.names = FALSE))
+      if (length(modes) != 1L) stop("Choose an explicit transformation for mixed or unavailable feature selection scales.")
+      return(modes[[1L]])
+    }
+    if (id == "rank" && mode == "log2") "log2p1" else mode
+  }
   analysis_parameters <- function(id) {
     switch(id,
       pca = list(min_valid_fraction = input$pca_min_valid),
@@ -746,9 +973,15 @@ server <- function(input, output, session) {
       rfl1 = list(seed = input$rfl1_seed, split_mode = input$rfl1_split_mode, train_prop = input$rfl1_train_prop, small_sample = isTRUE(input$rfl1_small_sample), top_n = input$rfl1_top, ntree = input$rfl1_ntree, mtry = input$rfl1_mtry, alpha = input$rfl1_alpha, lambda = input$rfl1_lambda, cv_folds = input$rfl1_folds, stability_repeats = input$rfl1_stability_repeats, stability_training_proportion = input$rfl1_train_prop, stability_rf_top20_weight = input$rfl1_stability_rf_top20_weight, stability_rf_top50_weight = input$rfl1_stability_rf_top50_weight, stability_l1_weight = input$rfl1_stability_l1_weight, stability_gini_weight = input$rfl1_stability_gini_weight),
       volcano = list(reference_group = input$volcano_a, comparison_group = input$volcano_b, fc_method = input$volcano_fc_method, test_method = input$volcano_test_method, significance_metric = input$volcano_sig_metric, log2fc_cutoff = input$log2fc, adjusted_p_cutoff = input$adj_p_cutoff, raw_p_cutoff = input$raw_p_cutoff),
       da2 = list(selected_groups = input$da2_groups, reference_group = input$da2_reference, contrast_mode = input$da2_contrast_mode, subject_adjustment = isTRUE(input$da2_subject_adjust), input_scale = input$da2_scale, min_valid_fraction = input$da2_min_valid_fraction, significance_metric = input$da2_sig_metric, effect_cutoff = input$da2_effect_cutoff, q_cutoff = input$da2_q_cutoff, raw_p_cutoff = input$da2_raw_p_cutoff, overall_requested = isTRUE(input$da2_request_overall)),
-      qc = list(heatmap_top_n = input$qc_heatmap_top_n, palette = input$qc_palette, width_pt = input$qc_w_pt, height_pt = input$qc_h_pt, heatmap_width_pt = input$qc_heatmap_w_pt, heatmap_height_pt = input$qc_heatmap_h_pt),
+      cv = list(coverage = input$cv_scope %||% "common", range_mode = input$cv_range %||% "full",
+        plot_max_percent = input$cv_max, coverage_rule = cv_filter()$rule,
+        minimum_observed = cv_filter()$count, minimum_percent = cv_filter()$percent,
+        unit = "percent", formula = "100 * sample SD / mean"),
+      qc = list(box_scope = input$qc_box_scope %||% "all", heatmap_top_n = input$qc_heatmap_top_n, palette = input$qc_palette, width_pt = input$qc_w_pt, height_pt = input$qc_h_pt, heatmap_width_pt = input$qc_heatmap_w_pt, heatmap_height_pt = input$qc_heatmap_h_pt),
       rank = list(transform = input$rank_transform %||% "log2"),
-      cor = list(method = input$cor_method, sample_order = input$cor_order, clustering_distance = input$cor_cluster_distance, clustering_linkage = input$cor_cluster_linkage, clustering_k = input$cor_cluster_k),
+      cor = list(method = input$cor_method, coverage = input$cor_missing %||% "pairwise",
+        min_shared = if (!identical(input$cor_missing, "legacy")) input$cor_min_shared %||% 3,
+        style = input$cor_style, show_numbers = input$cor_numbers, sample_order = input$cor_order, clustering_distance = input$cor_cluster_distance, clustering_linkage = input$cor_cluster_linkage, clustering_k = input$cor_cluster_k),
       exprhm = list(top_n = input$hm_top, row_clustering = input$hm_row_cluster, row_hierarchical_k = input$hm_row_hclust_k, row_kmeans_k = input$hm_row_k, column_clustering = input$hm_col_cluster, column_hierarchical_k = input$hm_col_hclust_k, column_kmeans_k = input$hm_col_k, row_labels = input$hm_row_labels, color_scheme = input$hm_color_scheme, group_palette = input$hm_group_palette, group_annotation_colors = heatmap_annotation_colors("hm", "group", levels(group_info()$Group)), cluster_palette = input$hm_cluster_palette, cluster_annotation_colors = heatmap_annotation_colors("hm", "cluster", heatmap_cluster_labels("hm"))),
       feature_hm = list(source = input$feature_hm_source, top_n = input$feature_top_hm, row_clustering = input$feature_hm_row_cluster, row_hierarchical_k = input$feature_hm_row_hclust_k, row_kmeans_k = input$feature_hm_row_k, column_clustering = input$feature_hm_col_cluster, column_hierarchical_k = input$feature_hm_col_hclust_k, column_kmeans_k = input$feature_hm_col_k, row_labels = input$feature_hm_row_labels, color_scheme = input$feature_hm_color_scheme, group_palette = input$feature_hm_group_palette, group_annotation_colors = heatmap_annotation_colors("feature_hm", "group", levels(group_info()$Group)), cluster_palette = input$feature_hm_cluster_palette, cluster_annotation_colors = heatmap_annotation_colors("feature_hm", "cluster", heatmap_cluster_labels("feature_hm"))),
       feature_umap = list(source = input$feature_umap_source, top_n = input$feature_top_umap, min_valid_fraction = input$feature_umap_min_valid, n_neighbors = input$feature_umap_neighbors, min_dist = input$feature_umap_min_dist),
@@ -756,7 +989,7 @@ server <- function(input, output, session) {
       list()
     )
   }
-  write_analysis_manifest <- function(id, pdfs, csvs, note = NULL) {
+  write_analysis_manifest <- function(id, pdfs, csvs, note = NULL, quant_run = NULL) {
     if (!requireNamespace("jsonlite", quietly = TRUE) || is.null(rv$data)) return(invisible(NULL))
     dat <- data_for_analysis()
     files <- unique(normalizePath(c(existing_files(pdfs), existing_files(csvs)), winslash = "/", mustWork = FALSE))
@@ -776,9 +1009,48 @@ server <- function(input, output, session) {
       ),
       grouping = sample_metadata(),
       analysis = list(id = id, parameters = analysis_parameters(id), note = note %||% ""),
-      preprocessing = list(default_matrix_preprocessing = "Most quantitative plots and ML use log2(x + 1), valid-feature filtering, and median imputation inside preprocess_expr where applicable."),
+      preprocessing = if (id == "da2") {
+        # 以已完成的模型为准，避免切换引擎后错误标注转换。
+        provenance <- rv$da2_result$input_provenance
+        transform <- provenance$transformation %||% provenance$transform
+        list(input_scale = provenance$input_scale, transformation = transform,
+             label = if (identical(transform, "none_already_log2")) "Already log2" else transform,
+             imputation = "none", normalization = rv$da2_result$run$Normalization)
+      } else if (id == "explorer") {
+        mode <- explorer_settings()$display_scale
+        list(input_scale = if (mode == "already_log2") "already_log2" else "raw_linear",
+             transformation = mode, label = if (mode == "raw") "Raw abundance" else abundance_labels[[mode]],
+             imputation = "none")
+      } else if (id == "cv") {
+        list(input_scale = "raw_linear", transformation = "none", label = "Linear abundance",
+             imputation = "none", normalization = "none")
+      } else if (id %in% analysis_scale_ids) {
+        mode <- plot_mode(id)
+        prep <- list(input_scale = if (mode == "already_log2") "already_log2" else "raw_linear",
+             transformation = mode, label = abundance_labels[[mode]],
+             imputation = if (id %in% c("qc", "rank", "volcano")) "none" else "protein_median",
+             min_valid_fraction = switch(id, cor = 0.3, exprhm = 0.5, pca = input$pca_min_valid,
+                                         umap = input$umap_min_valid, tsne = input$tsne_min_valid,
+                                         feature_umap = input$feature_umap_min_valid, rf = , l1 = , rfl1 = ,
+                                         feature_hm = , sling = 0.5, NULL))
+        if (id == "cor" && !identical(input$cor_missing, "legacy")) {
+          prep$imputation <- "none"
+          prep$min_valid_fraction <- NULL
+        }
+        if (id %in% c("feature_hm", "feature_umap")) {
+          prep$selection_scales <- feature_source_modes(id)
+          prep$scale_choice <- input[[paste0(id, "_transform")]]
+        }
+        if (id %in% c("rf", "l1", "rfl1")) prep$stability_imputation <- "training_protein_median"
+        prep
+      } else list(default_matrix_preprocessing = "Most quantitative plots and ML use log2(x + 1), valid-feature filtering, and median imputation inside preprocess_expr where applicable."),
       outputs = files
     )
+    if (!is.null(quant_run)) {
+      manifest$analysis$selection <- quant_run$selection
+      manifest$analysis$counts <- quant_run$counts
+      if (!is.null(dat$sample_column_map)) manifest$input$sample_column_map <- dat$sample_column_map
+    }
     json_path <- file.path(outdir(), "analysis_manifest.json")
     jsonlite::write_json(manifest, json_path, pretty = TRUE, auto_unbox = TRUE, na = "null")
     html_path <- file.path(outdir(), "analysis_summary.html")
@@ -792,6 +1064,8 @@ server <- function(input, output, session) {
       "<p><strong>Format:</strong> ", json_escape(manifest$input$category), " / ", json_escape(manifest$input$format), "</p>",
       "<p><strong>Detection evidence:</strong> ", json_escape(manifest$input$detection_evidence), "</p>",
       "<p><strong>Latest analysis:</strong> ", json_escape(id), "</p>",
+      if (!is.null(manifest$preprocessing$label)) paste0("<p><strong>Abundance transformation:</strong> ", json_escape(manifest$preprocessing$label), "</p><p><strong>Imputation:</strong> ", json_escape(manifest$preprocessing$imputation), "</p>") else "",
+      if (!is.null(quant_run)) paste0("<p>", json_escape(note), "</p>") else "",
       "<p><strong>Manifest:</strong> <code>", json_escape(json_path), "</code></p>",
       "<h2>Output files</h2><ul>", rows, "</ul>",
       "</body></html>"
@@ -799,7 +1073,7 @@ server <- function(input, output, session) {
     writeLines(html, html_path, useBytes = TRUE)
     invisible(list(json = json_path, html = html_path))
   }
-  finish <- function(id, pdfs, csvs = character(), export_csv = TRUE, note = NULL, output_dir = NULL, run_id = NULL, engine = NULL, pdf_label = "PDF", csv_label = "CSV") {
+  finish <- function(id, pdfs, csvs = character(), export_csv = TRUE, note = NULL, output_dir = NULL, run_id = NULL, engine = NULL, pdf_label = "PDF", csv_label = "CSV", quant_run = NULL) {
     if (!export_csv && length(csvs) > 0) unlink(existing_files(csvs), force = TRUE)
     valid_pdfs <- existing_files(pdfs)
     pngs <- character()
@@ -817,7 +1091,11 @@ server <- function(input, output, session) {
     csv_msg <- if (export_csv && length(valid_csvs)) paste("CSV:", paste(normalizePath(valid_csvs, winslash = "/"), collapse = "\n     ")) else "CSV: not generated"
     pdf_msg <- paste("PDF:", paste(normalizePath(valid_pdfs, winslash = "/"), collapse = "\n     "))
     if (!is.null(rv$data)) try(data.table::fwrite(sample_metadata(), file.path(outdir(), "sample_metadata.csv")), silent = TRUE)
-    manifest_paths <- tryCatch(write_analysis_manifest(id, pdfs, if (export_csv) csvs else character(), note), error = function(e) NULL)
+    manifest_paths <- tryCatch(write_analysis_manifest(id, pdfs, if (export_csv) csvs else character(), note, quant_run),
+      error = function(e) {
+        if (!is.null(quant_run)) showNotification(paste("Analysis metadata could not be saved:", conditionMessage(e)), type = "warning")
+        NULL
+      })
     manifest_msg <- if (!is.null(manifest_paths)) paste("Summary:", normalizePath(manifest_paths$html, winslash = "/", mustWork = FALSE), "\nManifest:", normalizePath(manifest_paths$json, winslash = "/", mustWork = FALSE)) else NULL
     files_for_dir <- c(valid_pdfs, valid_csvs)
     summary_dir <- output_dir %||% if (length(files_for_dir)) dirname(files_for_dir[[1L]]) else outdir()
@@ -978,7 +1256,10 @@ server <- function(input, output, session) {
         if (source_type == "standard_matrix") {
           mode <- input$standard_zero_mode %||% ""
           if (!nzchar(mode)) stop("Please select how zero should be interpreted before loading a standard quantitative matrix.")
-          dat <- load_input_dataset(input$file_path, "standard_matrix", "standard_matrix", "d", input$row_id, mode)
+          dat <- load_input_dataset(input$file_path, "standard_matrix", "standard_matrix", "d", input$row_id, mode,
+            standard_accessions = isTRUE(input$standard_accessions))
+          if (isTRUE(dat$accession_format_exceptions > 0L))
+            showNotification(paste(dat$accession_format_exceptions, "IDs have atypical UniProt accession formats. IDs were kept unchanged. Preview mapping before enrichment."), type = "warning", duration = 12)
         } else if (source_type == "dia") {
           dat <- load_input_dataset(input$file_path, "dia", input$dia_format %||% "auto", "d", input$row_id)
         } else if (source_type == "dda") {
@@ -986,6 +1267,10 @@ server <- function(input, output, session) {
         } else {
           stop("Unknown input category: ", source_type)
         }
+        rv$timecourse_input <- list(QuantitativeInput = list(Name = basename(input$file_path),
+          SHA256 = ora_sha256(input$file_path)))
+        if (is_standard_matrix_data(dat))
+          rv$timecourse_input$QuantitativeInput$FirstColumnUniProtAccessions <- isTRUE(dat$standard_accessions)
         rv$data <- dat
         rv$groups <- rep("1", length(dat$samples)); names(rv$groups) <- dat$samples
         if (is_standard_matrix_data(dat)) {
@@ -995,6 +1280,7 @@ server <- function(input, output, session) {
           data.table::fwrite(dat$counts, file.path(outdir(), "standard_matrix_available_quantitative_value_counts.csv"))
           data.table::fwrite(standard_input_summary_df(dat), file.path(outdir(), "standard_matrix_input_summary.csv"))
         } else {
+          if (!is.null(dat$sample_column_map)) data.table::fwrite(dat$sample_column_map, file.path(outdir(), "spectronaut_sample_columns.csv"))
           write_matrix_csv(dat$quantity, file.path(outdir(), "protein_sample_quantity_matrix.csv"))
           write_matrix_csv(dat$qualitative, file.path(outdir(), "protein_sample_qualitative_matrix.csv"))
           if (!is.null(dat$ibaq)) write_matrix_csv(dat$ibaq, file.path(outdir(), "protein_sample_ibaq_matrix.csv"))
@@ -1108,6 +1394,43 @@ server <- function(input, output, session) {
     }
     rows
   }
+  # 下拉框的值使用原始样本键，重命名只改变显示文本。
+  quant_selection <- function(id) {
+    meta <- sample_metadata()
+    scope <- input[[paste0(id, "_subset")]] %||% "all"
+    groups <- input[[paste0(id, "_groups")]]
+    samples <- input[[paste0(id, "_samples")]]
+    idx <- quant_sample_indices(meta, scope, groups, samples)
+    list(scope = scope, groups = if (scope %in% c("groups", "both")) groups,
+         samples = if (scope %in% c("samples", "both")) samples,
+         selected = meta[idx, , drop = FALSE], n_selected = length(idx), n_total = nrow(meta))
+  }
+  quant_input <- function(id) {
+    dat <- data_for_analysis()
+    selection <- quant_selection(id)
+    meta <- selection$selected
+    mat <- dat$quantity[, meta$display_name, drop = FALSE]
+    list(mat = mat, groups = make_group_info(meta$display_name, meta$group), selection = selection)
+  }
+  for (id in c("cor", "cv", "qc")) local({
+    key <- id
+    observeEvent(sample_metadata(), {
+      meta <- sample_metadata()
+      available <- unique(meta$group)
+      gid <- paste0(key, "_groups")
+      sid <- paste0(key, "_samples")
+      updateSelectizeInput(session, gid, choices = available, selected = intersect(input[[gid]], available) %||% character())
+      updateSelectizeInput(session, sid, choices = stats::setNames(meta$original_name, meta$display_name),
+                            selected = intersect(input[[sid]], meta$original_name) %||% character())
+    })
+    output[[paste0(key, "_selection_note")]] <- renderText({
+      req(rv$data)
+      tryCatch({
+        pick <- quant_selection(key)
+        sprintf("(%d/%d)", pick$n_selected, pick$n_total)
+      }, error = conditionMessage)
+    })
+  })
   cor_auto_cluster_k <- reactiveVal(1)
   heatmap_auto_cluster_k <- reactiveValues(hm = 1, feature_hm = 1)
   heatmap_cluster_labels <- function(prefix) {
@@ -1160,13 +1483,19 @@ server <- function(input, output, session) {
     }
     heatmap_auto_cluster_k[[prefix]] <- group_k
   }
-  observeEvent(group_info(), {
-    group_k <- length(levels(group_info()$Group))
-    current_k <- suppressWarnings(as.integer(input$cor_cluster_k %||% cor_auto_cluster_k()))
-    if (is.na(current_k) || current_k == cor_auto_cluster_k()) {
+  observe({
+    req(rv$data)
+    pick <- tryCatch(quant_selection("cor"), error = function(e) NULL)
+    req(!is.null(pick))
+    group_k <- length(unique(pick$selected$group))
+    current_k <- isolate(suppressWarnings(as.integer(input$cor_cluster_k %||% cor_auto_cluster_k())))
+    if (is.na(current_k) || current_k == isolate(cor_auto_cluster_k()) || current_k > pick$n_selected) {
       updateNumericInput(session, "cor_cluster_k", value = group_k)
     }
     cor_auto_cluster_k(group_k)
+  })
+  observeEvent(group_info(), {
+    group_k <- length(levels(group_info()$Group))
     sync_heatmap_cluster_k("hm", group_k)
     sync_heatmap_cluster_k("feature_hm", group_k)
   }, ignoreInit = FALSE)
@@ -1287,10 +1616,10 @@ server <- function(input, output, session) {
     choices <- if (proda) {
       c("Raw linear abundance -> log2(x)" = "raw_linear", "Already log2 abundance -> use as supplied" = "already_log2")
     } else {
-      c("Raw linear abundance -> log2(x + 1)" = "raw_linear", "Already log2 abundance -> use as supplied" = "already_log2")
+      c("Raw linear abundance -> log2(x + 1)" = "raw_linear", "Positive raw abundance -> log2(x)" = "raw_log2", "Already log2 abundance -> use as supplied" = "already_log2")
     }
     tagList(
-      radioButtons("da2_scale", "Input scale (declare explicitly)", choices = choices, selected = input$da2_scale %||% "raw_linear"),
+      radioButtons("da2_scale", "Input scale (declare explicitly)", choices = choices, selected = if (isTRUE(input$da2_scale %in% choices)) input$da2_scale else "raw_linear"),
       if (proda) div(class = "small-note", "proDA uses explicit log2(x) for raw-linear input; it never guesses scale and never uses log2(x + 1).") else NULL
     )
   })
@@ -1334,7 +1663,7 @@ server <- function(input, output, session) {
     if (is.null(rv$data)) return(div(class = "inline-status", "Load data to review the DA 2.0 design."))
     design <- da2_current_design()
     scale <- input$da2_scale %||% "raw_linear"
-    scale_label <- if (identical(scale, "already_log2")) "Already log2" else "Raw linear"
+    scale_label <- switch(scale, already_log2 = "Already log2", raw_log2 = "Raw linear -> log2(x)", if (da2_engine() == "proDA") "Raw linear -> log2(x)" else "Raw linear -> log2(x + 1)")
     normalization <- da2_proda_normalization()
     normalization_label <- if (identical(normalization, "none")) "None" else "proDA median normalization"
     design_label <- if (isTRUE(design$full_rank)) {
@@ -1735,7 +2064,7 @@ server <- function(input, output, session) {
       sets_acc <- lapply(sets, function(ids) unique(analysis_ids_to_accessions(meta, ids)))
       annotation_note <- NULL
     }
-    phys_result <- run_physicochemical(sets_acc, annotation_path(), d, wh[1], wh[2], input$phys_palette)
+    phys_result <- run_physicochemical(sets_acc, annotation_path(), d, wh[1], wh[2], input$phys_palette, sqrt_axis = isTRUE(input$phys_sqrt_axis))
     phys_pdfs <- c(file.path(d, paste0(c("GRAVY", "MW", "pI", "Length"), "_distribution.pdf")), file.path(d, "TM_helices_category_proportions.pdf"), file.path(d, "Subcellular_class_distribution.pdf"))
     phys_pdfs <- existing_files(phys_pdfs)
     phys_csvs <- c(file.path(d, "annotation_mapping_coverage.csv"), file.path(d, "detected_proteins_annotations_long.csv"), file.path(d, "TM_helices_category_proportions.csv"), file.path(d, "Subcellular_class_counts.csv"))
@@ -1744,16 +2073,64 @@ server <- function(input, output, session) {
     finish("phys", phys_pdfs, phys_csvs, input$phys_export_csv, paste(c(standard_mode_note(), annotation_note, paste("Annotation:", annotation_path()), paste("Annotation mapping:", coverage_note)), collapse = "\n"))
   }) })
 
-  observeEvent(input$run_qc, { run_analysis("qc", "Quantitative QC", { req(rv$data); d <- analysis_dir("qc"); wh <- pts("qc"); hm_wh <- pts("qc_heatmap"); result <- run_quantitative_qc(data_for_analysis()$quantity, group_info(), d, heatmap_top_n = input$qc_heatmap_top_n, palette = input$qc_palette, width = wh[1], height = wh[2], heatmap_width = hm_wh[1], heatmap_height = hm_wh[2]); finish("qc", result$files[grepl("\\.pdf$", result$files)], result$files[grepl("\\.csv$", result$files)], input$qc_export_csv, paste(c(standard_mode_note(), "Quantitative QC uses the importer-produced quantitative matrix directly; missingness is NA-only and no imputation or normalization is applied."), collapse = "\n")) }) })
-  observeEvent(input$run_cor, { run_analysis("cor", "Correlation heatmap", { req(rv$data); d <- analysis_dir("cor"); wh <- pts("cor"); pdf <- file.path(d, paste0(input$cor_method, "_correlation_heatmap.pdf")); csv <- file.path(d, paste0(input$cor_method, "_correlation_ordered_matrix.csv")); plot_correlation_heatmap(data_for_analysis()$quantity, group_info(), pdf, csv, input$cor_method, input$cor_order, input$cor_cluster_distance, input$cor_cluster_linkage, input$cor_cluster_k, input$cor_digits, input$cor_font, input$cor_color, input$cor_min, input$cor_max, wh[1], wh[2]); finish("cor", pdf, list.files(d, pattern = "\\.csv$", full.names = TRUE), input$cor_export_csv, standard_mode_note()) }) })
+  finish_quant <- function(id, selected, pdfs, csvs, counts, message) {
+    note <- paste(c(standard_mode_note(), sprintf("%d/%d samples selected.", selected$n_selected, selected$n_total), message), collapse = " ")
+    finish(id, pdfs, csvs, input[[paste0(id, "_export_csv")]], note,
+           quant_run = list(selection = selected, counts = counts))
+  }
+  observeEvent(input$run_qc, { run_analysis("qc", "Quantitative QC", {
+    data <- quant_input("qc")
+    wh <- pts("qc")
+    hm_wh <- pts("qc_heatmap")
+    scope <- input$qc_box_scope %||% "all"
+    result <- run_quantitative_qc(data$mat, data$groups, analysis_dir("qc"), input$qc_heatmap_top_n,
+      input$qc_palette, wh[1], wh[2], hm_wh[1], hm_wh[2], plot_mode("qc"), scope)
+    summary <- result$qc$sample_summary
+    finish_quant("qc", data$selection, result$files[grepl("[.]pdf$", result$files)], result$files[grepl("[.]csv$", result$files)],
+      summary[, c("Sample", "Quantified_Proteins", "Common_Proteins", "Box_Proteins")],
+      sprintf("Boxplots: %s. %d common proteins. NA-only missingness, no imputation or normalization.", scope, summary$Common_Proteins[1]))
+  }) })
+  observeEvent(input$run_cor, { run_analysis("cor", "Correlation heatmap", {
+    data <- quant_input("cor")
+    d <- analysis_dir("cor")
+    wh <- pts("cor")
+    pdf <- file.path(d, paste0(input$cor_method, "_correlation_heatmap.pdf"))
+    csv <- file.path(d, paste0(input$cor_method, "_correlation_ordered_matrix.csv"))
+    mode <- input$cor_missing %||% "pairwise"
+    result <- plot_correlation_heatmap(data$mat, data$groups, pdf, csv, input$cor_method, input$cor_order,
+      input$cor_cluster_distance, input$cor_cluster_linkage, input$cor_cluster_k, input$cor_digits, input$cor_font,
+      input$cor_color, input$cor_min, input$cor_max, wh[1], wh[2], abundance_mode = plot_mode("cor"),
+      style = input$cor_style %||% "clean", show_numbers = input$cor_numbers %||% TRUE,
+      missing_mode = mode, min_shared = input$cor_min_shared %||% 3, return_details = TRUE)
+    if (result$undefined_pairs) showNotification("Some correlations are NA. Check shared counts and variance in the long table.", type = "warning")
+    finish_quant("cor", data$selection, pdf, result$files,
+      list(rows_after_filter = result$rows, undefined_pairs = result$undefined_pairs, within_groups = result$summary),
+      sprintf("Coverage: %s. %d retained rows, %d undefined sample pairs.", mode, result$rows, result$undefined_pairs))
+  }) })
   observeEvent(input$run_rank, { run_analysis("rank", "Rank-abundance plot", { req(rv$data); d <- analysis_dir("rank"); wh <- pts("rank"); pdf <- file.path(d, "rank_abundance.pdf"); csv <- file.path(d, "rank_abundance_data.csv"); plot_rank_abundance(data_for_analysis()$quantity, group_info(), pdf, csv, wh[1], wh[2], input$rank_palette, input$rank_transform %||% "log2"); finish("rank", pdf, csv, input$rank_export_csv, standard_mode_note()) }) })
-  observeEvent(input$run_cv, { run_analysis("cv", "CV ridgeline", { req(rv$data); d <- analysis_dir("cv"); wh <- pts("cv"); pdf <- file.path(d, "cv_ridgeline.pdf"); csv <- file.path(d, "cv_values.csv"); plot_cv_ridges(data_for_analysis()$quantity, group_info(), pdf, csv, input$cv_max, wh[1], wh[2], input$cv_palette); finish("cv", pdf, c(csv, sub("\\.csv$", "_median.csv", csv)), input$cv_export_csv, standard_mode_note()) }) })
+  observeEvent(input$run_cv, { run_analysis("cv", "CV ridgeline", {
+    data <- quant_input("cv")
+    d <- analysis_dir("cv")
+    wh <- pts("cv")
+    pdf <- file.path(d, "cv_ridgeline.pdf")
+    scope <- input$cv_scope %||% "common"
+    range_mode <- input$cv_range %||% "full"
+    filter <- cv_filter()
+    result <- plot_cv_ridges(data$mat, data$groups, pdf, file.path(d, "cv_values.csv"), input$cv_max,
+      wh[1], wh[2], input$cv_palette, scope, range_mode, input$cv_input_scale %||% "linear",
+      filter$rule, filter$count, filter$percent)
+    empty <- result$summary$Group[result$summary$Included == 0]
+    if (length(empty)) showNotification(paste("No eligible CV in:", paste(empty, collapse = ", ")), type = "warning")
+    finish_quant("cv", data$selection, pdf, result$files, result$summary,
+      sprintf("Linear CV (%%), %s, %s. %d protein-group values included, %d above %.2f%%.", scope, range_mode,
+              sum(result$summary$Included), sum(result$summary$Above_Plot_Max), input$cv_max))
+  }) })
 
-  observeEvent(input$run_pca, { run_analysis("pca", "PCA plot", { req(rv$data); d <- analysis_dir("pca"); wh <- pts("pca"); used <- preprocess_expr(data_for_analysis()$quantity, TRUE, input$pca_min_valid); sample_matrix <- t(used); res <- run_pca_core(sample_matrix); df <- res$coordinates |> left_join(group_info(), by = "Sample"); pdf <- file.path(d, "PCA_plot.pdf"); csv <- file.path(d, "PCA_coordinates.csv"); if (input$pca_export_csv) data.table::fwrite(df, csv); p <- ggplot2::ggplot(df, ggplot2::aes(PC1, PC2, color = Group)) + ggplot2::geom_point(size = 2.4) + ggplot2::scale_color_manual(values = sci_palette(length(levels(group_info()$Group)), input$pca_palette)) + theme_sci() + ggplot2::labs(x = sprintf("PC1 (%.2f%%)", res$variance_percent[1]), y = sprintf("PC2 (%.2f%%)", res$variance_percent[2])); ggplot2::ggsave(pdf, p, width = wh[1], height = wh[2]); finish("pca", pdf, csv, input$pca_export_csv, standard_mode_note()) }) })
-  observeEvent(input$run_umap, { run_analysis("umap", "UMAP plot", { req(rv$data); d <- analysis_dir("umap"); wh <- pts("umap"); used <- preprocess_expr(data_for_analysis()$quantity, TRUE, input$umap_min_valid); sample_matrix <- t(used); res <- run_umap_core(sample_matrix, input$umap_neighbors, input$umap_min_dist, seed = 123); df <- res$coordinates |> left_join(group_info(), by = "Sample"); pdf <- file.path(d, "UMAP_plot.pdf"); csv <- file.path(d, "UMAP_coordinates.csv"); if (input$umap_export_csv) data.table::fwrite(df, csv); p <- ggplot2::ggplot(df, ggplot2::aes(UMAP1, UMAP2, color = Group)) + ggplot2::geom_point(size = 2.4) + ggplot2::scale_color_manual(values = sci_palette(length(levels(group_info()$Group)), input$umap_palette)) + theme_sci(); ggplot2::ggsave(pdf, p, width = wh[1], height = wh[2]); finish("umap", pdf, csv, input$umap_export_csv, standard_mode_note()) }) })
-  observeEvent(input$run_tsne, { run_analysis("tsne", "t-SNE plot", { req(rv$data); if (!requireNamespace("Rtsne", quietly = TRUE)) stop("t-SNE requires the Rtsne package, which is not available in the current runtime."); d <- analysis_dir("tsne"); wh <- pts("tsne"); used <- preprocess_expr(data_for_analysis()$quantity, TRUE, input$tsne_min_valid); sample_matrix <- t(used); if (nrow(sample_matrix) < 4) stop("t-SNE requires at least four samples after filtering."); perplexity <- resolve_tsne_perplexity(input$tsne_perplexity, nrow(sample_matrix)); res <- run_tsne_core(sample_matrix, perplexity, input$tsne_max_iter, seed = 123); df <- res$coordinates; df$Perplexity <- res$perplexity; df$MaxIter <- res$max_iter; df <- df |> left_join(group_info(), by = "Sample"); pdf <- file.path(d, "tSNE_plot.pdf"); csv <- file.path(d, "tSNE_coordinates.csv"); if (input$tsne_export_csv) data.table::fwrite(df, csv); p <- ggplot2::ggplot(df, ggplot2::aes(tSNE1, tSNE2, color = Group)) + ggplot2::geom_point(size = 2.4) + ggplot2::scale_color_manual(values = sci_palette(length(levels(group_info()$Group)), input$tsne_palette)) + theme_sci() + ggplot2::labs(x = "t-SNE 1", y = "t-SNE 2"); ggplot2::ggsave(pdf, p, width = wh[1], height = wh[2]); finish("tsne", pdf, csv, input$tsne_export_csv, standard_mode_note()) }) })
+  observeEvent(input$run_pca, { run_analysis("pca", "PCA plot", { req(rv$data); d <- analysis_dir("pca"); wh <- pts("pca"); used <- prepare_plot_expr(data_for_analysis()$quantity, plot_mode("pca"), input$pca_min_valid); sample_matrix <- t(used); res <- run_pca_core(sample_matrix); df <- res$coordinates |> left_join(group_info(), by = "Sample"); pdf <- file.path(d, "PCA_plot.pdf"); csv <- file.path(d, "PCA_coordinates.csv"); if (input$pca_export_csv) data.table::fwrite(df, csv); p <- ggplot2::ggplot(df, ggplot2::aes(PC1, PC2, color = Group)) + ggplot2::geom_point(size = 2.4) + ggplot2::scale_color_manual(values = sci_palette(length(levels(group_info()$Group)), input$pca_palette)) + theme_sci() + ggplot2::labs(x = sprintf("PC1 (%.2f%%)", res$variance_percent[1]), y = sprintf("PC2 (%.2f%%)", res$variance_percent[2])); ggplot2::ggsave(pdf, p, width = wh[1], height = wh[2]); finish("pca", pdf, csv, input$pca_export_csv, standard_mode_note()) }) })
+  observeEvent(input$run_umap, { run_analysis("umap", "UMAP plot", { req(rv$data); d <- analysis_dir("umap"); wh <- pts("umap"); used <- prepare_plot_expr(data_for_analysis()$quantity, plot_mode("umap"), input$umap_min_valid); sample_matrix <- t(used); res <- run_umap_core(sample_matrix, input$umap_neighbors, input$umap_min_dist, seed = 123); df <- res$coordinates |> left_join(group_info(), by = "Sample"); pdf <- file.path(d, "UMAP_plot.pdf"); csv <- file.path(d, "UMAP_coordinates.csv"); if (input$umap_export_csv) data.table::fwrite(df, csv); p <- ggplot2::ggplot(df, ggplot2::aes(UMAP1, UMAP2, color = Group)) + ggplot2::geom_point(size = 2.4) + ggplot2::scale_color_manual(values = sci_palette(length(levels(group_info()$Group)), input$umap_palette)) + theme_sci(); ggplot2::ggsave(pdf, p, width = wh[1], height = wh[2]); finish("umap", pdf, csv, input$umap_export_csv, standard_mode_note()) }) })
+  observeEvent(input$run_tsne, { run_analysis("tsne", "t-SNE plot", { req(rv$data); if (!requireNamespace("Rtsne", quietly = TRUE)) stop("t-SNE requires the Rtsne package, which is not available in the current runtime."); d <- analysis_dir("tsne"); wh <- pts("tsne"); used <- prepare_plot_expr(data_for_analysis()$quantity, plot_mode("tsne"), input$tsne_min_valid); sample_matrix <- t(used); if (nrow(sample_matrix) < 4) stop("t-SNE requires at least four samples after filtering."); perplexity <- resolve_tsne_perplexity(input$tsne_perplexity, nrow(sample_matrix)); res <- run_tsne_core(sample_matrix, perplexity, input$tsne_max_iter, seed = 123); df <- res$coordinates; df$Perplexity <- res$perplexity; df$MaxIter <- res$max_iter; df <- df |> left_join(group_info(), by = "Sample"); pdf <- file.path(d, "tSNE_plot.pdf"); csv <- file.path(d, "tSNE_coordinates.csv"); if (input$tsne_export_csv) data.table::fwrite(df, csv); p <- ggplot2::ggplot(df, ggplot2::aes(tSNE1, tSNE2, color = Group)) + ggplot2::geom_point(size = 2.4) + ggplot2::scale_color_manual(values = sci_palette(length(levels(group_info()$Group)), input$tsne_palette)) + theme_sci() + ggplot2::labs(x = "t-SNE 1", y = "t-SNE 2"); ggplot2::ggsave(pdf, p, width = wh[1], height = wh[2]); finish("tsne", pdf, csv, input$tsne_export_csv, standard_mode_note()) }) })
 
-  observeEvent(input$run_volcano, { run_analysis("volcano", "Volcano plot", { req(rv$data); d <- analysis_dir("volcano"); wh <- pts("volcano"); pdf <- file.path(d, paste0("volcano_", input$volcano_b, "_vs_", input$volcano_a, ".pdf")); csv <- file.path(d, paste0("volcano_", input$volcano_b, "_vs_", input$volcano_a, ".csv")); run_volcano(data_for_analysis()$quantity, group_info(), input$volcano_a, input$volcano_b, pdf, csv, input$log2fc, input$adj_p_cutoff, input$raw_p_cutoff, input$volcano_fc_method, input$volcano_test_method, input$volcano_sig_metric, wh[1], wh[2]); finish("volcano", pdf, csv, input$volcano_export_csv, standard_mode_note()) }) })
+  observeEvent(input$run_volcano, { run_analysis("volcano", "Volcano plot", { req(rv$data); d <- analysis_dir("volcano"); wh <- pts("volcano"); pdf <- file.path(d, paste0("volcano_", input$volcano_b, "_vs_", input$volcano_a, ".pdf")); csv <- file.path(d, paste0("volcano_", input$volcano_b, "_vs_", input$volcano_a, ".csv")); run_volcano(data_for_analysis()$quantity, group_info(), input$volcano_a, input$volcano_b, pdf, csv, input$log2fc, input$adj_p_cutoff, input$raw_p_cutoff, input$volcano_fc_method, input$volcano_test_method, input$volcano_sig_metric, wh[1], wh[2], abundance_mode = plot_mode("volcano"), include_scales = TRUE); finish("volcano", pdf, csv, input$volcano_export_csv, standard_mode_note()) }) })
   observeEvent(input$run_da2, {
     rv$da2_result <- NULL
     rv$da2_snapshot <- NULL
@@ -1875,11 +2252,11 @@ server <- function(input, output, session) {
       finish("da2", exports$pdf, exports$csv, isTRUE(input$da2_t7_export_csv), note)
     }, error = function(e) fail_analysis("da2", "Multi-contrast export", e))
   }, ignoreInit = TRUE)
-  observeEvent(input$run_exprhm, { run_analysis("exprhm", "Expression heatmap", { req(rv$data); d <- analysis_dir("exprhm"); wh <- pts("exprhm"); pdf <- file.path(d, "expression_heatmap.pdf"); csv <- file.path(d, "expression_heatmap_values.csv"); plot_expression_heatmap(data_for_analysis()$quantity, group_info(), pdf, csv, input$hm_top, input$hm_row_cluster, input$hm_col_cluster, input$hm_row_k, input$hm_col_k, input$hm_row_hclust_k, input$hm_col_hclust_k, input$hm_color_scheme, heatmap_annotation_colors("hm", "group", levels(group_info()$Group)), heatmap_annotation_colors("hm", "cluster", heatmap_cluster_labels("hm")), heatmap_row_labels(input$hm_row_labels), max(wh[1], 3), max(wh[2], 3)); finish("exprhm", pdf, list.files(d, pattern = "\\.csv$", full.names = TRUE), input$exprhm_export_csv, standard_mode_note()) }) })
+  observeEvent(input$run_exprhm, { run_analysis("exprhm", "Expression heatmap", { req(rv$data); d <- analysis_dir("exprhm"); wh <- pts("exprhm"); pdf <- file.path(d, "expression_heatmap.pdf"); csv <- file.path(d, "expression_heatmap_values.csv"); plot_expression_heatmap(data_for_analysis()$quantity, group_info(), pdf, csv, input$hm_top, input$hm_row_cluster, input$hm_col_cluster, input$hm_row_k, input$hm_col_k, input$hm_row_hclust_k, input$hm_col_hclust_k, input$hm_color_scheme, heatmap_annotation_colors("hm", "group", levels(group_info()$Group)), heatmap_annotation_colors("hm", "cluster", heatmap_cluster_labels("hm")), heatmap_row_labels(input$hm_row_labels), max(wh[1], 3), max(wh[2], 3), abundance_mode = plot_mode("exprhm")); finish("exprhm", pdf, list.files(d, pattern = "\\.csv$", full.names = TRUE), input$exprhm_export_csv, standard_mode_note()) }) })
 
-  observeEvent(input$run_rf, { run_analysis("rf", "Random forest feature selection", { req(rv$data); d <- analysis_dir("rf"); wh <- pts("rf"); top <- run_random_forest_selection(data_for_analysis()$quantity, group_info(), d, input$rf_top, input$rf_ntree, input$rf_seed, input$rf_split_mode, input$rf_train_prop, input$rf_mtry, isTRUE(input$rf_small_sample)); rv$rf_features <- top; ml_results <- rv$ml_results; ml_results$rf <- top; rv$ml_results <- ml_results; imp <- data.table::fread(file.path(d, "random_forest_importance.csv"), data.table = FALSE); plot_df <- head(imp, input$rf_top); plot_df$ProteinID <- factor(plot_df$ProteinID, levels = rev(plot_df$ProteinID)); pdf <- file.path(d, "random_forest_top_importance.pdf"); csvs <- list.files(d, pattern = "\\.csv$", full.names = TRUE); p <- ggplot2::ggplot(plot_df, ggplot2::aes(ProteinID, RFImportance, fill = RFImportance)) + ggplot2::geom_col() + ggplot2::coord_flip() + ggplot2::scale_fill_gradient(low = "#DCEAF7", high = sci_palette(1, input$rf_palette)) + theme_sci() + ggplot2::labs(x = NULL, y = "MeanDecreaseGini"); ggplot2::ggsave(pdf, p, width = wh[1], height = max(wh[2], 4)); finish("rf", pdf, csvs, input$rf_export_csv, standard_mode_note()) }) })
-  observeEvent(input$run_l1, { run_analysis("l1", "L1 feature selection", { req(rv$data); d <- analysis_dir("l1"); wh <- pts("l1"); top <- run_l1_selection(data_for_analysis()$quantity, group_info(), d, input$l1_top, input$l1_alpha, input$l1_seed, input$l1_split_mode, input$l1_train_prop, input$l1_lambda, input$l1_folds, isTRUE(input$l1_small_sample)); ml_results <- rv$ml_results; ml_results$l1 <- top; rv$ml_results <- ml_results; scores <- data.table::fread(file.path(d, "l1_feature_scores.csv"), data.table = FALSE); plot_df <- head(scores, input$l1_top); plot_df$ProteinID <- factor(plot_df$ProteinID, levels = rev(plot_df$ProteinID)); pdf <- file.path(d, "l1_top_coefficients.pdf"); csvs <- list.files(d, pattern = "\\.csv$", full.names = TRUE); if (nrow(plot_df) > 0) { p <- ggplot2::ggplot(plot_df, ggplot2::aes(ProteinID, L1Score, fill = L1Score)) + ggplot2::geom_col() + ggplot2::coord_flip() + ggplot2::scale_fill_gradient(low = "#E9EDF3", high = sci_palette(1, input$l1_palette)) + theme_sci() + ggplot2::labs(x = NULL, y = "Sum absolute L1 coefficient"); ggplot2::ggsave(pdf, p, width = wh[1], height = max(wh[2], 4)) }; finish("l1", pdf, csvs, input$l1_export_csv, standard_mode_note()) }) })
-  observeEvent(input$run_rfl1, { run_analysis("rfl1", "RF + L1 feature selection", { req(rv$data); d <- analysis_dir("rfl1"); wh <- pts("rfl1"); top <- run_feature_selection(data_for_analysis()$quantity, group_info(), d, input$rfl1_top, input$rfl1_ntree, input$rfl1_alpha, input$rfl1_seed, input$rfl1_split_mode, input$rfl1_train_prop, input$rfl1_mtry, input$rfl1_lambda, input$rfl1_folds, isTRUE(input$rfl1_small_sample)); rv$rf_features <- top; ml_results <- rv$ml_results; ml_results$rfl1 <- top; rv$ml_results <- ml_results; rf <- data.table::fread(file.path(d, "random_forest_importance.csv"), data.table = FALSE); l1 <- data.table::fread(file.path(d, "l1_feature_scores.csv"), data.table = FALSE); summary_df <- data.frame(ProteinID = top, CombinedRank = seq_along(top), stringsAsFactors = FALSE) |> dplyr::left_join(rf, by = "ProteinID") |> dplyr::left_join(l1, by = "ProteinID") |> dplyr::mutate(Source = dplyr::case_when(!is.na(RFImportance) & !is.na(L1Score) ~ "RF + L1", !is.na(RFImportance) ~ "RF only", !is.na(L1Score) ~ "L1 only", TRUE ~ "Other")); summary_csv <- file.path(d, "combined_feature_summary.csv"); data.table::fwrite(summary_df, summary_csv); plot_df <- summary_df; plot_df$ProteinID <- factor(plot_df$ProteinID, levels = rev(plot_df$ProteinID)); pdf <- file.path(d, "rf_l1_combined_features.pdf"); p <- ggplot2::ggplot(plot_df, ggplot2::aes(ProteinID, CombinedRank, fill = Source)) + ggplot2::geom_col() + ggplot2::coord_flip() + ggplot2::scale_fill_manual(values = c("RF + L1" = sci_palette(1, input$rfl1_palette), "RF only" = "#8FB9D9", "L1 only" = "#E8A35D", "Other" = "grey70")) + ggplot2::scale_y_reverse() + theme_sci() + ggplot2::labs(x = NULL, y = "Combined rank"); ggplot2::ggsave(pdf, p, width = wh[1], height = max(wh[2], 4)); finish("rfl1", pdf, list.files(d, pattern = "\\.csv$", full.names = TRUE), input$rfl1_export_csv, standard_mode_note()) }) })
+  observeEvent(input$run_rf, { run_analysis("rf", "Random forest feature selection", { req(rv$data); d <- analysis_dir("rf"); wh <- pts("rf"); top <- run_random_forest_selection(data_for_analysis()$quantity, group_info(), d, input$rf_top, input$rf_ntree, input$rf_seed, input$rf_split_mode, input$rf_train_prop, input$rf_mtry, isTRUE(input$rf_small_sample), abundance_mode = plot_mode("rf")); rv$ml_modes[["rf"]] <- plot_mode("rf"); rv$rf_features <- top; ml_results <- rv$ml_results; ml_results$rf <- top; rv$ml_results <- ml_results; imp <- data.table::fread(file.path(d, "random_forest_importance.csv"), data.table = FALSE); plot_df <- head(imp, input$rf_top); plot_df$ProteinID <- factor(plot_df$ProteinID, levels = rev(plot_df$ProteinID)); pdf <- file.path(d, "random_forest_top_importance.pdf"); csvs <- list.files(d, pattern = "\\.csv$", full.names = TRUE); p <- ggplot2::ggplot(plot_df, ggplot2::aes(ProteinID, RFImportance, fill = RFImportance)) + ggplot2::geom_col() + ggplot2::coord_flip() + ggplot2::scale_fill_gradient(low = "#DCEAF7", high = sci_palette(1, input$rf_palette)) + theme_sci() + ggplot2::labs(x = NULL, y = "MeanDecreaseGini"); ggplot2::ggsave(pdf, p, width = wh[1], height = max(wh[2], 4)); finish("rf", pdf, csvs, input$rf_export_csv, standard_mode_note()) }) })
+  observeEvent(input$run_l1, { run_analysis("l1", "L1 feature selection", { req(rv$data); d <- analysis_dir("l1"); wh <- pts("l1"); top <- run_l1_selection(data_for_analysis()$quantity, group_info(), d, input$l1_top, input$l1_alpha, input$l1_seed, input$l1_split_mode, input$l1_train_prop, input$l1_lambda, input$l1_folds, isTRUE(input$l1_small_sample), abundance_mode = plot_mode("l1")); rv$ml_modes[["l1"]] <- plot_mode("l1"); ml_results <- rv$ml_results; ml_results$l1 <- top; rv$ml_results <- ml_results; scores <- data.table::fread(file.path(d, "l1_feature_scores.csv"), data.table = FALSE); plot_df <- head(scores, input$l1_top); plot_df$ProteinID <- factor(plot_df$ProteinID, levels = rev(plot_df$ProteinID)); pdf <- file.path(d, "l1_top_coefficients.pdf"); csvs <- list.files(d, pattern = "\\.csv$", full.names = TRUE); if (nrow(plot_df) > 0) { p <- ggplot2::ggplot(plot_df, ggplot2::aes(ProteinID, L1Score, fill = L1Score)) + ggplot2::geom_col() + ggplot2::coord_flip() + ggplot2::scale_fill_gradient(low = "#E9EDF3", high = sci_palette(1, input$l1_palette)) + theme_sci() + ggplot2::labs(x = NULL, y = "Sum absolute L1 coefficient"); ggplot2::ggsave(pdf, p, width = wh[1], height = max(wh[2], 4)) }; finish("l1", pdf, csvs, input$l1_export_csv, standard_mode_note()) }) })
+  observeEvent(input$run_rfl1, { run_analysis("rfl1", "RF + L1 feature selection", { req(rv$data); d <- analysis_dir("rfl1"); wh <- pts("rfl1"); top <- run_feature_selection(data_for_analysis()$quantity, group_info(), d, input$rfl1_top, input$rfl1_ntree, input$rfl1_alpha, input$rfl1_seed, input$rfl1_split_mode, input$rfl1_train_prop, input$rfl1_mtry, input$rfl1_lambda, input$rfl1_folds, isTRUE(input$rfl1_small_sample), abundance_mode = plot_mode("rfl1")); rv$ml_modes[["rfl1"]] <- plot_mode("rfl1"); rv$rf_features <- top; ml_results <- rv$ml_results; ml_results$rfl1 <- top; rv$ml_results <- ml_results; rf <- data.table::fread(file.path(d, "random_forest_importance.csv"), data.table = FALSE); l1 <- data.table::fread(file.path(d, "l1_feature_scores.csv"), data.table = FALSE); summary_df <- data.frame(ProteinID = top, CombinedRank = seq_along(top), stringsAsFactors = FALSE) |> dplyr::left_join(rf, by = "ProteinID") |> dplyr::left_join(l1, by = "ProteinID") |> dplyr::mutate(Source = dplyr::case_when(!is.na(RFImportance) & !is.na(L1Score) ~ "RF + L1", !is.na(RFImportance) ~ "RF only", !is.na(L1Score) ~ "L1 only", TRUE ~ "Other")); summary_csv <- file.path(d, "combined_feature_summary.csv"); data.table::fwrite(summary_df, summary_csv); plot_df <- summary_df; plot_df$ProteinID <- factor(plot_df$ProteinID, levels = rev(plot_df$ProteinID)); pdf <- file.path(d, "rf_l1_combined_features.pdf"); p <- ggplot2::ggplot(plot_df, ggplot2::aes(ProteinID, CombinedRank, fill = Source)) + ggplot2::geom_col() + ggplot2::coord_flip() + ggplot2::scale_fill_manual(values = c("RF + L1" = sci_palette(1, input$rfl1_palette), "RF only" = "#8FB9D9", "L1 only" = "#E8A35D", "Other" = "grey70")) + ggplot2::scale_y_reverse() + theme_sci() + ggplot2::labs(x = NULL, y = "Combined rank"); ggplot2::ggsave(pdf, p, width = wh[1], height = max(wh[2], 4)); finish("rfl1", pdf, list.files(d, pattern = "\\.csv$", full.names = TRUE), input$rfl1_export_csv, standard_mode_note()) }) })
   observe({
     options(proteopostz.stability = list(
       rf = list(repeats = input$rf_stability_repeats, sample_fraction = input$rf_train_prop, top_var_n = input$rf_stability_top_var_n, top20_weight = input$rf_stability_top20_weight, top50_weight = input$rf_stability_top50_weight, gini_weight = input$rf_stability_gini_weight),
@@ -1891,9 +2268,9 @@ server <- function(input, output, session) {
   get_ml_features <- function(source, n) {
     select_ml_feature_ids(source, rv$ml_results, n)
   }
-  observeEvent(input$run_feature_umap, { run_analysis("feature_umap", "Feature UMAP", { req(rv$data); d <- analysis_dir("feature_umap"); wh <- pts("feature_umap"); feats <- get_ml_features(input$feature_umap_source, input$feature_top_umap); feats <- intersect(feats, rownames(data_for_analysis()$quantity)); if (length(feats) < 2) stop("Feature UMAP requires at least two selected proteins present in the current quantity matrix."); used <- preprocess_expr(data_for_analysis()$quantity[feats, , drop = FALSE], TRUE, input$feature_umap_min_valid); if (nrow(used) < 2) stop("Feature UMAP requires at least two selected proteins after preprocessing."); sample_matrix <- t(used); res <- run_umap_core(sample_matrix, input$feature_umap_neighbors, input$feature_umap_min_dist, seed = 123); df <- res$coordinates |> left_join(group_info(), by = "Sample"); pdf <- file.path(d, "feature_UMAP.pdf"); csv <- file.path(d, "feature_UMAP_coordinates.csv"); source_csv <- file.path(d, "feature_UMAP_selected_proteins.csv"); if (input$feature_umap_export_csv) { data.table::fwrite(df, csv); data.table::fwrite(data.frame(ProteinID = rownames(used), Source = input$feature_umap_source), source_csv) }; p <- ggplot2::ggplot(df, ggplot2::aes(UMAP1, UMAP2, color = Group)) + ggplot2::geom_point(size = 2.4) + ggplot2::scale_color_manual(values = sci_palette(length(levels(group_info()$Group)), input$feature_umap_palette)) + theme_sci(); ggplot2::ggsave(pdf, p, width = wh[1], height = wh[2]); finish("feature_umap", pdf, c(csv, source_csv), input$feature_umap_export_csv, standard_mode_note()) }) })
-  observeEvent(input$run_feature_hm, { run_analysis("feature_hm", "ML selected expression heatmap", { req(rv$data); d <- analysis_dir("feature_hm"); wh <- pts("feature_hm"); feats <- get_ml_features(input$feature_hm_source, input$feature_top_hm); feats <- intersect(feats, rownames(data_for_analysis()$quantity)); if (length(feats) < 2) stop("Feature heatmap requires at least two selected proteins present in the current quantity matrix."); pdf <- file.path(d, "feature_heatmap.pdf"); csv <- file.path(d, "feature_heatmap_values.csv"); source_csv <- file.path(d, "feature_heatmap_selected_proteins.csv"); data.table::fwrite(data.frame(ProteinID = feats, Source = input$feature_hm_source), source_csv); plot_expression_heatmap(data_for_analysis()$quantity[feats, , drop = FALSE], group_info(), pdf, csv, input$feature_top_hm, input$feature_hm_row_cluster, input$feature_hm_col_cluster, input$feature_hm_row_k, input$feature_hm_col_k, input$feature_hm_row_hclust_k, input$feature_hm_col_hclust_k, input$feature_hm_color_scheme, heatmap_annotation_colors("feature_hm", "group", levels(group_info()$Group)), heatmap_annotation_colors("feature_hm", "cluster", heatmap_cluster_labels("feature_hm")), heatmap_row_labels(input$feature_hm_row_labels), max(wh[1], 3), max(wh[2], 3)); finish("feature_hm", pdf, list.files(d, pattern = "\\.csv$", full.names = TRUE), input$feature_hm_export_csv, standard_mode_note()) }) })
-  observeEvent(input$run_sling, { run_analysis("sling", "Slingshot", { req(rv$data); d <- analysis_dir("sling"); wh <- pts("sling"); hm_wh <- c(input$sling_heatmap_w_pt / 72, input$sling_heatmap_h_pt / 72); run_slingshot_pseudotime(data_for_analysis()$quantity, group_info(), d, input$sling_reduction, input$sling_start, input$sling_end, wh[1], wh[2], input$sling_palette, top_n = input$sling_top, heatmap_width = hm_wh[1], heatmap_height = hm_wh[2]); sling_pdfs <- file.path(d, c("slingshot_pseudotime_trajectory.pdf", "UMAP_by_stage.pdf", "UMAP_by_pseudotime.pdf", "Top_pseudotime_proteins_heatmap.pdf")); sling_csvs <- file.path(d, c("slingshot_input_PCA_coordinates.csv", "slingshot_input_UMAP_coordinates.csv", "slingshot_pseudotime_by_sample.csv", "slingshot_sample_pseudotime.csv", "slingshot_group_clusters.csv", "slingshot_lineages.txt", "pseudotime_associated_proteins_spearman.csv")); finish("sling", existing_files(sling_pdfs), existing_files(sling_csvs), input$sling_export_csv, paste(c(standard_mode_note(), "Outputs are under the selected output directory / sling."), collapse = "\n")) }) })
+  observeEvent(input$run_feature_umap, { run_analysis("feature_umap", "Feature UMAP", { req(rv$data); d <- analysis_dir("feature_umap"); wh <- pts("feature_umap"); feats <- get_ml_features(input$feature_umap_source, input$feature_top_umap); feats <- intersect(feats, rownames(data_for_analysis()$quantity)); if (length(feats) < 2) stop("Feature UMAP requires at least two selected proteins present in the current quantity matrix."); used <- prepare_plot_expr(data_for_analysis()$quantity[feats, , drop = FALSE], plot_mode("feature_umap"), input$feature_umap_min_valid); if (nrow(used) < 2) stop("Feature UMAP requires at least two selected proteins after preprocessing."); sample_matrix <- t(used); res <- run_umap_core(sample_matrix, input$feature_umap_neighbors, input$feature_umap_min_dist, seed = 123); df <- res$coordinates |> left_join(group_info(), by = "Sample"); pdf <- file.path(d, "feature_UMAP.pdf"); csv <- file.path(d, "feature_UMAP_coordinates.csv"); source_csv <- file.path(d, "feature_UMAP_selected_proteins.csv"); if (input$feature_umap_export_csv) { data.table::fwrite(df, csv); data.table::fwrite(data.frame(ProteinID = rownames(used), Source = input$feature_umap_source), source_csv) }; p <- ggplot2::ggplot(df, ggplot2::aes(UMAP1, UMAP2, color = Group)) + ggplot2::geom_point(size = 2.4) + ggplot2::scale_color_manual(values = sci_palette(length(levels(group_info()$Group)), input$feature_umap_palette)) + theme_sci(); ggplot2::ggsave(pdf, p, width = wh[1], height = wh[2]); finish("feature_umap", pdf, c(csv, source_csv), input$feature_umap_export_csv, standard_mode_note()) }) })
+  observeEvent(input$run_feature_hm, { run_analysis("feature_hm", "ML selected expression heatmap", { req(rv$data); d <- analysis_dir("feature_hm"); wh <- pts("feature_hm"); feats <- get_ml_features(input$feature_hm_source, input$feature_top_hm); feats <- intersect(feats, rownames(data_for_analysis()$quantity)); if (length(feats) < 2) stop("Feature heatmap requires at least two selected proteins present in the current quantity matrix."); pdf <- file.path(d, "feature_heatmap.pdf"); csv <- file.path(d, "feature_heatmap_values.csv"); source_csv <- file.path(d, "feature_heatmap_selected_proteins.csv"); plot_expression_heatmap(data_for_analysis()$quantity[feats, , drop = FALSE], group_info(), pdf, csv, input$feature_top_hm, input$feature_hm_row_cluster, input$feature_hm_col_cluster, input$feature_hm_row_k, input$feature_hm_col_k, input$feature_hm_row_hclust_k, input$feature_hm_col_hclust_k, input$feature_hm_color_scheme, heatmap_annotation_colors("feature_hm", "group", levels(group_info()$Group)), heatmap_annotation_colors("feature_hm", "cluster", heatmap_cluster_labels("feature_hm")), heatmap_row_labels(input$feature_hm_row_labels), max(wh[1], 3), max(wh[2], 3), abundance_mode = plot_mode("feature_hm")); if (isTRUE(input$feature_hm_export_csv)) data.table::fwrite(data.frame(ProteinID = feats, Source = input$feature_hm_source), source_csv); finish("feature_hm", pdf, list.files(d, pattern = "\\.csv$", full.names = TRUE), input$feature_hm_export_csv, standard_mode_note()) }) })
+  observeEvent(input$run_sling, { run_analysis("sling", "Slingshot", { req(rv$data); d <- analysis_dir("sling"); wh <- pts("sling"); hm_wh <- c(input$sling_heatmap_w_pt / 72, input$sling_heatmap_h_pt / 72); run_slingshot_pseudotime(data_for_analysis()$quantity, group_info(), d, input$sling_reduction, input$sling_start, input$sling_end, wh[1], wh[2], input$sling_palette, top_n = input$sling_top, heatmap_width = hm_wh[1], heatmap_height = hm_wh[2], abundance_mode = plot_mode("sling")); sling_pdfs <- file.path(d, c("slingshot_pseudotime_trajectory.pdf", "UMAP_by_stage.pdf", "UMAP_by_pseudotime.pdf", "Top_pseudotime_proteins_heatmap.pdf")); sling_csvs <- file.path(d, c("slingshot_input_PCA_coordinates.csv", "slingshot_input_UMAP_coordinates.csv", "slingshot_pseudotime_by_sample.csv", "slingshot_sample_pseudotime.csv", "slingshot_group_clusters.csv", "slingshot_lineages.txt", "pseudotime_associated_proteins_spearman.csv")); finish("sling", existing_files(sling_pdfs), existing_files(sling_csvs), input$sling_export_csv, paste(c(standard_mode_note(), "Outputs are under the selected output directory / sling."), collapse = "\n")) }) })
 
   for (name in c("da2_volcano_plot", "da2_t7_count_plot", "da2_t7_heatmap", "explorer_resolution_table", "explorer_selected_table", "explorer_pair_table", "explorer_missingness_table", paste0(ids, "_preview_ui"), paste0(qc_preview_ids, "_ui"))) {
     outputOptions(output, name, suspendWhenHidden = TRUE)

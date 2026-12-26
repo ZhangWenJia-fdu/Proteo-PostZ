@@ -9,7 +9,7 @@ dependency_manifest <- list(
     "data.table", "dplyr", "tidyr", "ggplot2", "pheatmap", "RColorBrewer",
     "VennDiagram", "UpSetR", "ggridges", "uwot", "randomForest", "glmnet",
     "Peptides", "pdftools", "tibble", "shiny", "bslib", "DT",
-    "Rtsne", "jsonlite", "pROC"
+    "Rtsne", "jsonlite", "pROC", "e1071", "proxy"
   ),
   bioconductor_runtime = c(
     "slingshot", "SingleCellExperiment", "S4Vectors", "limma", "proDA"
