@@ -239,7 +239,7 @@ draw_clean_correlation <- function(mat, cols, breaks, method, gaps, tree, show_n
   grid::grid.text(tick_labels, pt(lx + 12), ty, just = "left", gp = grid::gpar(fontsize = key_size))
 }
 
-plot_rank_abundance <- function(mat, group_info, out_pdf, out_csv, width = 3.3, height = 3.3, palette = "npg", transform = c("log2", "log10", "log2_raw", "already_log2")) {
+plot_rank_abundance <- function(mat, group_info, out_pdf, out_csv, width = 3.3, height = 3.3, palette = "npg", transform = c("log2", "log10", "log2_raw", "already_log2"), metric = NULL) {
   transform <- match.arg(transform)
   mode <- if (transform == "log2") "log2p1" else transform
   transform_label <- abundance_labels[[mode]]
@@ -254,6 +254,10 @@ plot_rank_abundance <- function(mat, group_info, out_pdf, out_csv, width = 3.3, 
     dplyr::relocate(Rank, .before = Transformed_Abundance) |>
     dplyr::ungroup() |>
     dplyr::left_join(group_info, by = "Sample")
+  if (!is.null(metric)) {
+    df$Metric <- rep(metric, nrow(df))
+    transform_label <- paste(metric, transform_label, sep = " · ")
+  }
   data.table::fwrite(df, out_csv)
   p <- ggplot2::ggplot(df, ggplot2::aes(Rank, Transformed_Abundance, color = Group, group = Sample)) + ggplot2::geom_line(alpha = 0.55, linewidth = 0.35) + theme_sci() + ggplot2::scale_color_manual(values = sci_palette(length(levels(group_info$Group)), palette)) + ggplot2::labs(y = transform_label)
   ggplot2::ggsave(out_pdf, p, width = width, height = height)

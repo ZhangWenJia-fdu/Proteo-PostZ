@@ -145,8 +145,8 @@ test_timecourse_stage7 <- function(ctx) {
 
   # 2. Stage 7C: Single-source dev version & no Load fixture in production app
   vinfo <- proteopostz_version_info()
-  expect_equal(vinfo$display_version, "V2.3.0", "Release display version must be V2.3.0")
-  expect_equal(vinfo$manifest_version, "2.3.0", "Manifest version must be 2.3.0")
+  expect_equal(vinfo$display_version, "V2.3.1", "Release display version must be V2.3.1")
+  expect_equal(vinfo$manifest_version, "2.3.1", "Manifest version must be 2.3.1")
   app_src <- paste(readLines(file.path(ctx$package_root, "app", "app.R"), warn = FALSE), collapse = "\n")
   tc_ui_src <- paste(readLines(file.path(ctx$package_root, "app", "R", "timecourse_ui.R"), warn = FALSE), collapse = "\n")
   expect_false(grepl("Load fixture", paste(app_src, tc_ui_src), fixed = TRUE),
@@ -262,7 +262,7 @@ test_timecourse_stage7 <- function(ctx) {
   exp_target <- poll_exp$value
   expect_true(dir.exists(exp_target), "Unicode worker export target directory must exist")
   exp_man <- jsonlite::read_json(file.path(exp_target, "manifest.json"), simplifyVector = TRUE)
-  expect_equal(exp_man$ApplicationVersion, "2.3.0", "Export manifest version must match V2.3.0 source of truth")
+  expect_equal(exp_man$ApplicationVersion, "2.3.1", "Export manifest version must match V2.3.1 source of truth")
   expect_equal(exp_man$Scope, "summary", "Summary scope must be labeled as summary, never full")
   expect_equal(pdftools::pdf_info(file.path(exp_target, "figures.pdf"))$pages, 1L, "Exported Unicode PDF must reopen cleanly")
 

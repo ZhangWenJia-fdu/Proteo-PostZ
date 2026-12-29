@@ -1,4 +1,4 @@
-# ProteoPostZ V2.3.0
+# ProteoPostZ V2.3.1
 # Developed by Wenjia Zhang
 
 options(shiny.maxRequestSize = 1024^3)
@@ -293,7 +293,7 @@ ui <- page_navbar(
           choices = c("Human reviewed Swiss-Prot" = "human", "Mouse reviewed Swiss-Prot" = "mouse",
             "C. elegans UniProtKB Swiss-Prot + TrEMBL" = "celegans", "Custom annotation path below" = "custom"),
           selected = "human")),
-        div(class = "p4-wide", textInput("annotation_file", "Custom annotation table", value = default_annotation_file)))
+        div(class = "p4-wide", textInput("annotation_file", "Custom annotation table (CSV/TSV)", value = default_annotation_file)))
     )
   ),
   nav_panel("Quantitative plots",
@@ -336,7 +336,7 @@ ui <- page_navbar(
                 numericInput("cor_max", "Legend max", 1), expanded = TRUE),
               quant_export("cor", heatmap = TRUE))),
           quant_tab("rank", "Rank-abundance", "Rank-abundance plot", "Generate plot",
-            tagList(div(class = "p4-fields quant-stack", abundance_input("rank")),
+            tagList(div(class = "p4-fields quant-stack", uiOutput("rank_metric_ui"), abundance_input("rank")),
               quant_export("rank", palette = TRUE, expanded = TRUE)), compact = TRUE),
           quant_tab("cv", "CV ridgeline", "Within-group CV ridgeline", "Generate plot",
             tagList(div(class = "p4-fields quant-stack",
@@ -646,7 +646,12 @@ server <- function(input, output, session) {
 
   is_standard_matrix_data <- function(dat = rv$data) identical(dat$input_family %||% dat$input_source %||% dat$software %||% "", "standard_matrix")
   is_dda_data <- function(dat = rv$data) identical(dat$input_family %||% "", "dda")
+  quant_only <- function(dat = rv$data) identical(dat$dda_evidence$mode, "quantification_only")
+  observe({
+    session$sendCustomMessage("ddaIdentification", list(disabled = quant_only()))
+  })
   count_metric_choices <- function(dat = rv$data) {
+    if (quant_only(dat)) return(c("Quantified protein count" = "Quantified_Protein_Count"))
     if (is_standard_matrix_data(dat)) {
       c("Quantified protein count" = "Quantified_Protein_Count")
     } else if (identical(dat$input_source %||% "", "peaks") && identical(dat$peaks_subtype %||% "", "lfq")) {
@@ -664,6 +669,7 @@ server <- function(input, output, session) {
   active_count_column <- reactive({
     req(rv$data)
     choices <- unname(count_metric_choices(rv$data))
+    if (quant_only()) return("Quantified_Protein_Count")
     requested <- input$count_metric %||% if (is_standard_matrix_data() || (identical(rv$data$input_source %||% "", "peaks") && identical(rv$data$peaks_subtype %||% "", "lfq"))) "Quantified_Protein_Count" else "Identified_Protein_Count"
     if (requested %in% choices) requested else choices[[1]]
   })
@@ -695,7 +701,13 @@ server <- function(input, output, session) {
     updateSelectInput(session, paste0(id, "_subset"), selected = "all")
     for (suffix in c("_samples", "_groups")) updateSelectizeInput(session, paste0(id, suffix), selected = character())
   }
+  pending_dda <- reactiveVal(NULL)
   clear_loaded_input <- function() {
+    if (!is.null(pending_dda())) {
+      pending_dda(NULL)
+      removeModal()
+    }
+    rv$dda_folder <- NULL
     for (id in c("qc", "cor", "cv")) reset_quant_selection(id)
     old_pngs <- unlist(rv$preview_files, use.names = FALSE)
     if (length(old_pngs) > 0) unlink(existing_files(old_pngs), force = TRUE)
@@ -746,6 +758,8 @@ server <- function(input, output, session) {
     if (is_standard_matrix_data()) clear_loaded_input()
   }, ignoreInit = TRUE)
   output$detected_format_message <- renderUI({
+    if (quant_only()) return(div(class = "detect-note", "Quantification only — identification-based analyses are unavailable. ",
+      rv$data$dda_evidence$problem, " Output: ", outdir()))
     path <- trimws(input$file_path %||% "")
     family <- input$input_family %||% "dia"
     if (!nzchar(path) || identical(family, "standard_matrix")) return(NULL)
@@ -817,10 +831,14 @@ server <- function(input, output, session) {
       stringsAsFactors = FALSE
     )
   }
-  outdir <- reactive({ normalizePath(trimws(input$outdir %||% ""), winslash = "/", mustWork = FALSE) })
+  outdir <- reactive({
+    root <- normalizePath(trimws(input$outdir %||% ""), winslash = "/", mustWork = FALSE)
+    if (is.null(rv$dda_folder)) root else file.path(root, rv$dda_folder)
+  })
   ensure_output_dir <- function() {
     path <- trimws(input$outdir %||% "")
     if (!nzchar(path)) stop("Choose an output directory before loading data or running an analysis.")
+    path <- outdir()
     dir.create(path, recursive = TRUE, showWarnings = FALSE)
     if (!dir.exists(path)) stop("The output directory could not be created: ", path)
     probe <- tempfile(".proteopostz-write-check-", tmpdir = path)
@@ -847,7 +865,23 @@ server <- function(input, output, session) {
   observeEvent(input$reset_phys, { updateNumericInput(session, "phys_min_reps", value = 1); updateCheckboxInput(session, "phys_sqrt_axis", value = FALSE); updateSelectInput(session, "annotation_preset", selected = "human"); updateTextInput(session, "annotation_file", value = default_annotation_file); reset_common("phys") })
   observeEvent(input$reset_cor, { reset_quant_selection("cor"); updateSelectInput(session, "cor_missing", selected = "pairwise"); updateNumericInput(session, "cor_min_shared", value = 3); updateSelectInput(session, "cor_transform", selected = "log2p1"); cluster_k <- if (is.null(rv$data)) 1 else length(levels(group_info()$Group)); cor_auto_cluster_k(cluster_k); updateSelectInput(session, "cor_method", selected = "pearson"); updateSelectInput(session, "cor_order", selected = "original"); updateSelectInput(session, "cor_cluster_distance", selected = "one_minus_correlation"); updateSelectInput(session, "cor_cluster_linkage", selected = "complete"); updateNumericInput(session, "cor_cluster_k", value = cluster_k); updateSelectInput(session, "cor_style", selected = "clean"); updateCheckboxInput(session, "cor_numbers", value = TRUE); updateNumericInput(session, "cor_digits", value = 2); updateNumericInput(session, "cor_font", value = 8); updateSelectInput(session, "cor_color", selected = "blue_white_red"); updateNumericInput(session, "cor_min", value = -1); updateNumericInput(session, "cor_max", value = 1); reset_common("cor", palette = FALSE, width_pt = default_cor_heatmap_width_pt, height_pt = default_cor_heatmap_height_pt) })
   observeEvent(input$reset_qc, { reset_quant_selection("qc"); updateSelectInput(session, "qc_box_scope", selected = "all"); updateSelectInput(session, "qc_transform", selected = "log2p1"); updateNumericInput(session, "qc_heatmap_top_n", value = 200); reset_common("qc", width_pt = 420, height_pt = 300); updateNumericInput(session, "qc_heatmap_w_pt", value = 480); updateNumericInput(session, "qc_heatmap_h_pt", value = 650) })
-  observeEvent(input$reset_rank, { updateSelectInput(session, "rank_transform", selected = "log2"); reset_common("rank") })
+  rank_metrics <- c("PG.Quantity", "PG.IBAQ")
+  output$rank_metric_ui <- renderUI({
+    if (identical(rv$data$software, "Spectronaut"))
+      selectInput("rank_metric", "Abundance metric", choices = rank_metrics)
+  })
+  rank_metric <- reactive({
+    # 仅以实际载入的格式为准，忽略切换数据后残留的控件值。
+    if (!identical(rv$data$software, "Spectronaut")) return(NULL)
+    metric <- input$rank_metric %||% rank_metrics[1]
+    if (!metric %in% rank_metrics) stop("Unknown Spectronaut rank-abundance metric.")
+    metric
+  })
+  observeEvent(input$reset_rank, {
+    updateSelectInput(session, "rank_metric", selected = rank_metrics[1])
+    updateSelectInput(session, "rank_transform", selected = "log2")
+    reset_common("rank")
+  })
   observeEvent(input$reset_cv, { reset_quant_selection("cv"); updateSelectInput(session, "cv_input_scale", selected = "linear"); updateSelectInput(session, "cv_scope", selected = "common"); updateSelectInput(session, "cv_rule", selected = "both"); updateNumericInput(session, "cv_both_count", value = 3); updateNumericInput(session, "cv_both_percent", value = 75); updateNumericInput(session, "cv_min_count", value = 2); updateSelectInput(session, "cv_min_percent", selected = "50"); updateSelectInput(session, "cv_range", selected = "full"); updateNumericInput(session, "cv_max", value = 60); reset_common("cv") })
   observeEvent(input$reset_pca, { updateSelectInput(session, "pca_transform", selected = "log2p1"); updateNumericInput(session, "pca_min_valid", value = 0.5); reset_common("pca") })
   observeEvent(input$reset_umap, { updateSelectInput(session, "umap_transform", selected = "log2p1"); updateNumericInput(session, "umap_min_valid", value = 0.5); updateNumericInput(session, "umap_neighbors", value = 10); updateNumericInput(session, "umap_min_dist", value = 0.1); reset_common("umap") })
@@ -978,7 +1012,8 @@ server <- function(input, output, session) {
         minimum_observed = cv_filter()$count, minimum_percent = cv_filter()$percent,
         unit = "percent", formula = "100 * sample SD / mean"),
       qc = list(box_scope = input$qc_box_scope %||% "all", heatmap_top_n = input$qc_heatmap_top_n, palette = input$qc_palette, width_pt = input$qc_w_pt, height_pt = input$qc_h_pt, heatmap_width_pt = input$qc_heatmap_w_pt, heatmap_height_pt = input$qc_heatmap_h_pt),
-      rank = list(transform = input$rank_transform %||% "log2"),
+      rank = c(list(transform = input$rank_transform %||% "log2"),
+               if (!is.null(rank_metric())) list(metric = rank_metric())),
       cor = list(method = input$cor_method, coverage = input$cor_missing %||% "pairwise",
         min_shared = if (!identical(input$cor_missing, "legacy")) input$cor_min_shared %||% 3,
         style = input$cor_style, show_numbers = input$cor_numbers, sample_order = input$cor_order, clustering_distance = input$cor_cluster_distance, clustering_linkage = input$cor_cluster_linkage, clustering_k = input$cor_cluster_k),
@@ -1046,6 +1081,7 @@ server <- function(input, output, session) {
       } else list(default_matrix_preprocessing = "Most quantitative plots and ML use log2(x + 1), valid-feature filtering, and median imputation inside preprocess_expr where applicable."),
       outputs = files
     )
+    manifest$input$dda_evidence <- dat$dda_evidence
     if (!is.null(quant_run)) {
       manifest$analysis$selection <- quant_run$selection
       manifest$analysis$counts <- quant_run$counts
@@ -1063,6 +1099,8 @@ server <- function(input, output, session) {
       "<p><strong>Input:</strong> <code>", json_escape(manifest$input$file), "</code></p>",
       "<p><strong>Format:</strong> ", json_escape(manifest$input$category), " / ", json_escape(manifest$input$format), "</p>",
       "<p><strong>Detection evidence:</strong> ", json_escape(manifest$input$detection_evidence), "</p>",
+      if (!is.null(dat$dda_evidence)) paste0("<p>Identification: ", json_escape(if (quant_only(dat))
+        paste("Quantification only.", dat$dda_evidence$problem) else dat$dda_evidence$rule), "</p>") else "",
       "<p><strong>Latest analysis:</strong> ", json_escape(id), "</p>",
       if (!is.null(manifest$preprocessing$label)) paste0("<p><strong>Abundance transformation:</strong> ", json_escape(manifest$preprocessing$label), "</p><p><strong>Imputation:</strong> ", json_escape(manifest$preprocessing$imputation), "</p>") else "",
       if (!is.null(quant_run)) paste0("<p>", json_escape(note), "</p>") else "",
@@ -1129,6 +1167,8 @@ server <- function(input, output, session) {
     rv$status[[id]] <- paste0(label, " running...")
     withProgress(message = paste("Running", label), value = 0.1, {
       tryCatch({
+        if (quant_only() && id %in% c("venn", "upset", "phys"))
+          stop("Identification data unavailable in quantification-only mode.")
         ensure_output_dir()
         force(expr)
         incProgress(0.9)
@@ -1246,14 +1286,23 @@ server <- function(input, output, session) {
     }
   })
 
-  observeEvent(input$load_data, {
+  dda_request <- function() list(input$file_path, input$input_family, input$dda_format, input$row_id, input$outdir)
+  load_dataset <- function(confirmed = NULL) {
     req(input$file_path)
     clear_loaded_input()
     withProgress(message = "Loading data", value = 0.2, {
       tryCatch({
         ensure_output_dir()
         source_type <- input$input_family %||% "dia"
-        if (source_type == "standard_matrix") {
+        if (!is.null(confirmed)) {
+          if (!identical(confirmed$request, dda_request()) || !identical(confirmed$hash, ora_sha256(input$file_path)))
+            stop("Input or settings changed. Load the file again.")
+          dat <- confirmed$data
+          dat$dda_evidence$confirmed <- TRUE
+          # 独立输出目录，避免误用同一路径中上一次的鉴定结果。
+          rv$dda_folder <- basename(tempfile("quantification_only_", tmpdir = outdir()))
+          ensure_output_dir()
+        } else if (source_type == "standard_matrix") {
           mode <- input$standard_zero_mode %||% ""
           if (!nzchar(mode)) stop("Please select how zero should be interpreted before loading a standard quantitative matrix.")
           dat <- load_input_dataset(input$file_path, "standard_matrix", "standard_matrix", "d", input$row_id, mode,
@@ -1267,12 +1316,20 @@ server <- function(input, output, session) {
         } else {
           stop("Unknown input category: ", source_type)
         }
+        if (quant_only(dat) && is.null(confirmed)) {
+          pending_dda(list(data = dat, request = dda_request(), hash = ora_sha256(input$file_path)))
+          showModal(modalDialog(title = "Identification data unavailable",
+            tags$p(dat$format_label), tags$p(dat$dda_evidence$problem),
+            tags$p(sprintf("Keep all %d quantitative samples in a new output subfolder? Identification counts, Venn, UpSet and physicochemical plots will be unavailable.", length(dat$samples))),
+            easyClose = FALSE, footer = tagList(actionButton("cancel_dda", "Cancel"),
+              actionButton("accept_dda", "Continue with quantification only", class = "btn-primary"))))
+          return(invisible(NULL))
+        }
+        for (msg in dat$dda_evidence$warnings) showNotification(msg, type = "warning", duration = 12)
         rv$timecourse_input <- list(QuantitativeInput = list(Name = basename(input$file_path),
           SHA256 = ora_sha256(input$file_path)))
         if (is_standard_matrix_data(dat))
           rv$timecourse_input$QuantitativeInput$FirstColumnUniProtAccessions <- isTRUE(dat$standard_accessions)
-        rv$data <- dat
-        rv$groups <- rep("1", length(dat$samples)); names(rv$groups) <- dat$samples
         if (is_standard_matrix_data(dat)) {
           write_matrix_csv(dat$quantity, file.path(outdir(), "standard_matrix_analysis_quantity_matrix.csv"), id_col = "FeatureID")
           write_matrix_csv(dat$raw_quant_matrix, file.path(outdir(), "standard_matrix_raw_quantity_matrix.csv"), id_col = "FeatureID")
@@ -1282,17 +1339,33 @@ server <- function(input, output, session) {
         } else {
           if (!is.null(dat$sample_column_map)) data.table::fwrite(dat$sample_column_map, file.path(outdir(), "spectronaut_sample_columns.csv"))
           write_matrix_csv(dat$quantity, file.path(outdir(), "protein_sample_quantity_matrix.csv"))
-          write_matrix_csv(dat$qualitative, file.path(outdir(), "protein_sample_qualitative_matrix.csv"))
+          if (!quant_only(dat)) write_matrix_csv(dat$qualitative, file.path(outdir(), "protein_sample_qualitative_matrix.csv"))
           if (!is.null(dat$ibaq)) write_matrix_csv(dat$ibaq, file.path(outdir(), "protein_sample_ibaq_matrix.csv"))
           data.table::fwrite(dat$counts, file.path(outdir(), "identified_protein_counts.csv"))
         }
         data.table::fwrite(dat$meta, file.path(outdir(), if (is_standard_matrix_data(dat)) "feature_metadata.csv" else "protein_metadata.csv"))
         data.table::fwrite(data.frame(original_name = dat$samples, display_name = dat$samples, group_suffix = "1", group = "Group1", Subject = NA_character_, stringsAsFactors = FALSE), file.path(outdir(), "sample_metadata.csv"))
+        rv$groups <- setNames(rep("1", length(dat$samples)), dat$samples)
+        rv$data <- dat
       }, error = function(e) {
+        rv$dda_folder <- NULL
+        rv$timecourse_input <- NULL
         rv$load_error <- conditionMessage(e)
         showNotification(rv$load_error, type = "error", duration = 10)
       })
     })
+  }
+  observeEvent(input$load_data, { load_dataset() })
+  observeEvent(input$cancel_dda, {
+    req(pending_dda())
+    pending_dda(NULL)
+    removeModal()
+  })
+  observeEvent(input$accept_dda, {
+    candidate <- req(pending_dda())
+    pending_dda(NULL)
+    removeModal()
+    load_dataset(candidate)
   })
   observeEvent(input$auto_short_names, {
     req(rv$data)
@@ -1551,7 +1624,7 @@ server <- function(input, output, session) {
       "count_metric",
       "Count type",
       choices = count_metric_choices(rv$data),
-      selected = if (is_standard_matrix_data() || (identical(rv$data$input_source %||% "", "peaks") && identical(rv$data$peaks_subtype %||% "", "lfq"))) "Quantified_Protein_Count" else "Identified_Protein_Count"
+      selected = if (quant_only() || is_standard_matrix_data() || (identical(rv$data$input_source %||% "", "peaks") && identical(rv$data$peaks_subtype %||% "", "lfq"))) "Quantified_Protein_Count" else "Identified_Protein_Count"
     )
   })
   output$idbar_count_note <- renderUI({
@@ -1562,12 +1635,9 @@ server <- function(input, output, session) {
         "Standard quantitative matrix does not provide independent sample-level identification evidence. Counts shown here are available quantitative values only."
       ))
     }
-    if (identical(rv$data$input_source %||% "", "maxquant")) {
-      return(div(
-        class = "small-note",
-        rv$data$count_approximation_note_en %||% ""
-      ))
-    }
+    if (!is.null(rv$data$dda_evidence)) return(div(class = "small-note",
+      if (quant_only()) "Quantification only. Identification data unavailable." else
+        paste("Identification:", rv$data$dda_evidence$rule)))
     if (identical(rv$data$input_source %||% "", "peaks") && identical(rv$data$peaks_subtype %||% "", "lfq")) {
       return(div(
         class = "small-note",
@@ -2036,7 +2106,10 @@ server <- function(input, output, session) {
     })
   })
 
-  make_sets <- function(min_reps) identified_by_group(data_for_analysis()$qualitative, group_info(), min_reps)
+  make_sets <- function(min_reps) {
+    if (quant_only()) stop("Identification data unavailable in quantification-only mode.")
+    identified_by_group(data_for_analysis()$qualitative, group_info(), min_reps)
+  }
   validate_current_sets <- function(sets, min_reps, analysis) {
     tryCatch(validate_group_sets(sets, min_reps, analysis), error = function(e) {
       msg <- conditionMessage(e)
@@ -2059,18 +2132,16 @@ server <- function(input, output, session) {
     meta <- data_for_analysis()$meta
     if (is_standard_matrix_data()) {
       sets_acc <- lapply(sets, function(ids) unique(ids[nzchar(ids) & !is.na(ids)]))
-      annotation_note <- "Standard matrix feature identifiers are matched to the annotation Accession column as-is; if few entries match, the first column may not be UniProt accessions for the selected species."
+      annotation_note <- "Standard matrix feature identifiers are matched to the annotation Accession column as-is; check identifier compatibility if coverage is low."
     } else {
       sets_acc <- lapply(sets, function(ids) unique(analysis_ids_to_accessions(meta, ids)))
       annotation_note <- NULL
     }
     phys_result <- run_physicochemical(sets_acc, annotation_path(), d, wh[1], wh[2], input$phys_palette, sqrt_axis = isTRUE(input$phys_sqrt_axis))
-    phys_pdfs <- c(file.path(d, paste0(c("GRAVY", "MW", "pI", "Length"), "_distribution.pdf")), file.path(d, "TM_helices_category_proportions.pdf"), file.path(d, "Subcellular_class_distribution.pdf"))
-    phys_pdfs <- existing_files(phys_pdfs)
-    phys_csvs <- c(file.path(d, "annotation_mapping_coverage.csv"), file.path(d, "detected_proteins_annotations_long.csv"), file.path(d, "TM_helices_category_proportions.csv"), file.path(d, "Subcellular_class_counts.csv"))
-    phys_csvs <- existing_files(phys_csvs)
+    phys_pdfs <- phys_result$pdfs
+    phys_csvs <- phys_result$csvs
     coverage_note <- paste(apply(phys_result$coverage, 1, function(x) paste0(x[["Group"]], ": ", x[["Matched_Proteins"]], "/", x[["Queried_Proteins"]], " matched (", format(round(as.numeric(x[["Match_Percent"]]), 1), trim = TRUE), "%)")), collapse = "; ")
-    finish("phys", phys_pdfs, phys_csvs, input$phys_export_csv, paste(c(standard_mode_note(), annotation_note, paste("Annotation:", annotation_path()), paste("Annotation mapping:", coverage_note)), collapse = "\n"))
+    finish("phys", phys_pdfs, phys_csvs, input$phys_export_csv, paste(c(standard_mode_note(), annotation_note, paste("Annotation:", annotation_path()), paste("Annotation mapping:", coverage_note), "TM proportions use all valid counts, including zero. Localization includes Unknown among matched proteins."), collapse = "\n"))
   }) })
 
   finish_quant <- function(id, selected, pdfs, csvs, counts, message) {
@@ -2107,7 +2178,27 @@ server <- function(input, output, session) {
       list(rows_after_filter = result$rows, undefined_pairs = result$undefined_pairs, within_groups = result$summary),
       sprintf("Coverage: %s. %d retained rows, %d undefined sample pairs.", mode, result$rows, result$undefined_pairs))
   }) })
-  observeEvent(input$run_rank, { run_analysis("rank", "Rank-abundance plot", { req(rv$data); d <- analysis_dir("rank"); wh <- pts("rank"); pdf <- file.path(d, "rank_abundance.pdf"); csv <- file.path(d, "rank_abundance_data.csv"); plot_rank_abundance(data_for_analysis()$quantity, group_info(), pdf, csv, wh[1], wh[2], input$rank_palette, input$rank_transform %||% "log2"); finish("rank", pdf, csv, input$rank_export_csv, standard_mode_note()) }) })
+  observeEvent(input$run_rank, {
+    run_analysis("rank", "Rank-abundance plot", {
+      req(rv$data)
+      metric <- rank_metric()
+      dat <- data_for_analysis()
+      mat <- dat$quantity
+      if (identical(metric, "PG.IBAQ")) {
+        if (is.null(dat$ibaq) || !identical(dimnames(rv$data$ibaq), dimnames(rv$data$quantity)))
+          stop("PG.IBAQ is missing or misaligned. Reload the Spectronaut report.")
+        mat <- dat$ibaq
+      }
+      d <- analysis_dir("rank")
+      wh <- pts("rank")
+      pdf <- file.path(d, "rank_abundance.pdf")
+      csv <- file.path(d, "rank_abundance_data.csv")
+      plot_rank_abundance(mat, group_info(), pdf, csv, wh[1], wh[2], input$rank_palette,
+                          input$rank_transform %||% "log2", metric = metric)
+      note <- if (is.null(metric)) standard_mode_note() else paste("Abundance metric:", metric)
+      finish("rank", pdf, csv, input$rank_export_csv, note)
+    })
+  })
   observeEvent(input$run_cv, { run_analysis("cv", "CV ridgeline", {
     data <- quant_input("cv")
     d <- analysis_dir("cv")

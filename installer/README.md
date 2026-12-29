@@ -1,6 +1,6 @@
-# Reproducing the ProteoPostZ V2.3.0 Windows x64 Installer
+# Reproducing the ProteoPostZ V2.3.1 Windows x64 Installer
 
-V2.3.0 requires the official [proxy 0.4-29 Windows R 4.5 ZIP](https://cran.r-project.org/bin/windows/contrib/4.5/proxy_0.4-29.zip)
+V2.3.1 requires the official [proxy 0.4-29 Windows R 4.5 ZIP](https://cran.r-project.org/bin/windows/contrib/4.5/proxy_0.4-29.zip)
 with SHA-256 `7c6d8015d71e2bc2c4c3797d5f141e7ebb75376e469a5cf4f4db77fb77667b51`.
 Pass it as `-ProxyArchive`. The builder verifies the fixed runtime against the original inventory,
 then applies the single package replacement in the new staging directory and records its file inventory.

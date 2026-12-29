@@ -13,7 +13,7 @@ Generated PDFs and CSVs are temporary by default. Set `PROTEOPOSTZ_KEEP_TEST_ART
 The fixture and test names are deliberately version-agnostic so this suite can be reused by later releases without renaming its infrastructure.
 
 To use the frozen Windows R 4.5.1 and Rlibs listed in the
-[dependency guide](../DEPENDENCIES_v2.3.0.md), run from the checkout root:
+[dependency guide](../DEPENDENCIES_v2.3.1.md), run from the checkout root:
 
 ```powershell
 $env:R_LIBS_USER = (Resolve-Path './portable/Rlibs').Path

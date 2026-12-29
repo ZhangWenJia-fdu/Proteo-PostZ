@@ -530,6 +530,65 @@ fragpipe_spectral_count_columns <- function(raw) {
   cols[!grepl("(^Combined | Unique Spectral Count$| Total Spectral Count$)", cols, ignore.case = TRUE)]
 }
 
+# 在原始列名上匹配，保留全部定量样本；行号指向过滤前的数据行。
+dda_paired_values <- function(raw, rows, qcols, icols, format) {
+  fields <- switch(format, maxquant = c("LFQ intensity", "MS/MS count"),
+                   fragpipe = c("MaxLFQ Intensity", "Spectral Count"),
+                   peaks = c("Area", "Coverage(%)"))
+  keys <- function(cols, field) {
+    if (!length(cols)) return(character())
+    trimws(if (format == "fragpipe") substr(cols, 1, nchar(cols) - nchar(field))
+           else substring(cols, nchar(field) + 1L))
+  }
+  q <- keys(qcols, fields[1])
+  i <- keys(icols, fields[2])
+  # 去掉外围空格后只剩定量字段名的列不能作为无名样本被悄悄略过。
+  if (any(tolower(names(raw)) == tolower(fields[1])))
+    stop("Missing sample name on a ", fields[1], " column.")
+  if (!length(q) || any(!nzchar(q)) || anyDuplicated(q))
+    stop("Missing, empty or duplicate sample names in ", fields[1], " columns: ",
+         paste(unique(q[!nzchar(q) | duplicated(q)]), collapse = ", "))
+  # 不使用 take_numeric，避免分号截断及非法文本被当成缺失值。
+  values <- function(cols, identification) {
+    mat <- matrix(NA_real_, length(rows), length(q), dimnames = list(NULL, q))
+    for (j in seq_along(cols)) {
+      x <- raw[[cols[j]]][rows]
+      v <- suppressWarnings(as.numeric(as.character(x)))
+      bad <- if (identification) {
+        !is.finite(v) | v < 0 | (if (format == "peaks") v > 100 else v != floor(v))
+      } else {
+        (!is.na(x) & !is.finite(v)) | is.nan(v) | (!is.na(v) & v < 0)
+      }
+      if (any(bad)) stop("Invalid ", cols[j], " at data row ", rows[which(bad)[1]],
+                         " (", sum(bad), " invalid in this column).", call. = FALSE)
+      v[!is.na(v) & v == 0] <- NA_real_
+      mat[, j] <- v
+    }
+    mat
+  }
+  quantity <- values(qcols, FALSE)
+  if (all(is.na(quantity))) stop("No usable quantitative values in ", fields[1], " columns.")
+  # MS/MS count 和 Coverage(%) 的无后缀列是汇总值，不参与匹配。
+  issues <- c(if (any(!nzchar(i)) || (format == "fragpipe" && any(tolower(names(raw)) == "spectral count")))
+                "Empty identification sample name.",
+              if (anyDuplicated(i)) paste("Duplicate:", paste(unique(i[duplicated(i)]), collapse = ", ")),
+              if (length(setdiff(q, i))) paste("Missing:", paste(setdiff(q, i), collapse = ", ")),
+              if (length(setdiff(i, q))) paste("Unexpected:", paste(setdiff(i, q), collapse = ", ")))
+  aligned <- icols[match(q, i)]
+  evidence <- if (length(issues)) paste0(fields[2], " — ", paste(issues, collapse = ". ")) else
+    tryCatch(values(aligned, TRUE), error = function(e) conditionMessage(e))
+  problem <- if (is.character(evidence)) evidence else NULL
+  ident <- if (is.null(problem)) evidence else matrix(NA_real_, nrow(quantity), ncol(quantity), dimnames = dimnames(quantity))
+  empty <- function(m) colnames(m)[colSums(!is.na(m)) == 0]
+  notices <- c(if (length(empty(quantity))) paste("No quantitative values:", paste(empty(quantity), collapse = ", ")),
+               if (is.null(problem) && length(empty(ident))) paste("No positive identification values:", paste(empty(ident), collapse = ", ")))
+  list(quantity = quantity, ident = ident, info = list(
+    mode = if (is.null(problem)) "full" else "quantification_only",
+    rule = paste(fields[2], "> 0"), problem = problem, warnings = notices,
+    quantity_columns = qcols, identification_columns = if (length(issues)) icols else aligned,
+    samples = q, matched = !length(issues)))
+}
+
 extract_maxquant_protein_data <- function(file, row_id = c("protein_name", "gene_name", "accession")) {
   row_id <- match.arg(row_id)
   raw_all <- read_result_file(file)
@@ -554,10 +613,6 @@ extract_maxquant_protein_data <- function(file, row_id = c("protein_name", "gene
   gene_values <- if (!is.na(gene_col)) take_first(raw[[gene_col]]) else rep(NA_character_, length(accession_values))
   row_values <- switch(row_id, protein_name = protein_values, gene_name = gene_values, accession = accession_values)
 
-  qmat <- as.data.frame(lapply(raw[, qcols, drop = FALSE], take_numeric), check.names = FALSE)
-  qmat[qmat == 0] <- NA_real_
-  colnames(qmat) <- clean_dda_sample_name(qcols, "maxquant")
-
   keep <- !is.na(row_values) & row_values != ""
   if (!any(keep)) stop("No non-empty feature identifiers were found in the selected MaxQuant identifier field.")
   meta <- data.frame(
@@ -577,27 +632,26 @@ extract_maxquant_protein_data <- function(file, row_id = c("protein_name", "gene
     SourceGenes = source_field_values(raw, gene_col, keep),
     stringsAsFactors = FALSE
   )
-  quantity <- qmat[keep, , drop = FALSE]
-  analysis_ids <- make.unique(meta$RowID)
-  meta$AnalysisID <- analysis_ids
-  rownames(quantity) <- analysis_ids
-  quantity <- as.matrix(quantity)
-  storage.mode(quantity) <- "numeric"
-  counts <- make_sample_count_table(quantity, quantity)
+  pair <- dda_paired_values(raw_all, as.integer(meta$SourceRowID), qcols, grep_cols(raw_all, "^MS/MS count +.+$"), "maxquant")
+  meta$AnalysisID <- make.unique(meta$RowID)
+  quantity <- pair$quantity
+  ident <- pair$ident
+  rownames(quantity) <- rownames(ident) <- meta$AnalysisID
+  counts <- make_sample_count_table(quantity, ident, identified_available = identical(pair$info$mode, "full"))
   list(
     raw = raw,
     raw_all = raw_all,
     meta = meta,
     quantity = quantity,
-    qualitative = quantity,
+    qualitative = ident,
     ibaq = NULL,
+    dda_evidence = pair$info,
     counts = counts,
     software = "maxquant",
     input_family = "dda",
     input_source = "maxquant",
     data_level = "protein",
     format_evidence = "MaxQuant proteinGroups.txt: filtered reverse, contaminant, and only-identified-by-site rows; sample LFQ intensity columns are used for label-free quantification; zeros are treated as missing.",
-    count_approximation_note_en = "MaxQuant identification count is approximated by non-missing LFQ intensity in the current proteinGroups.txt importer.",
     features = rownames(quantity),
     samples = colnames(quantity)
   )
@@ -609,7 +663,6 @@ extract_fragpipe_protein_data <- function(file, row_id = c("protein_name", "gene
   qcols <- dda_quantity_columns(raw, "fragpipe")
   if (length(qcols) == 0) stop("No FragPipe sample MaxLFQ Intensity columns were found.")
   scols <- fragpipe_spectral_count_columns(raw)
-  if (length(scols) == 0) stop("No FragPipe sample Spectral Count columns were found for identification counts.")
 
   ids <- dda_id_candidates("fragpipe")
   selected_id_col <- first_present_col(raw, ids[[row_id]])
@@ -623,18 +676,6 @@ extract_fragpipe_protein_data <- function(file, row_id = c("protein_name", "gene
   protein_values <- if (!is.na(protein_col)) take_first(raw[[protein_col]]) else row_values
   gene_values <- if (!is.na(gene_col)) take_first(raw[[gene_col]]) else rep(NA_character_, length(row_values))
   if (!is.na(protein_col) && protein_col == "Entry Name") protein_values <- take_first(raw[[protein_col]])
-
-  qmat <- as.data.frame(lapply(raw[, qcols, drop = FALSE], take_numeric), check.names = FALSE)
-  qmat[qmat == 0] <- NA_real_
-  colnames(qmat) <- clean_dda_sample_name(qcols, "fragpipe")
-
-  ident_mat <- as.data.frame(lapply(raw[, scols, drop = FALSE], take_numeric), check.names = FALSE)
-  ident_mat[ident_mat == 0] <- NA_real_
-  colnames(ident_mat) <- clean_dda_sample_name(sub(" Spectral Count$", " MaxLFQ Intensity", scols), "fragpipe")
-  common_samples <- intersect(colnames(qmat), colnames(ident_mat))
-  if (length(common_samples) == 0) stop("FragPipe MaxLFQ Intensity columns and Spectral Count columns could not be matched by sample name.")
-  qmat <- qmat[, common_samples, drop = FALSE]
-  ident_mat <- ident_mat[, common_samples, drop = FALSE]
 
   keep <- !is.na(row_values) & row_values != ""
   if (!any(keep)) stop("No non-empty feature identifiers were found in the selected FragPipe identifier column: ", selected_id_col)
@@ -653,23 +694,19 @@ extract_fragpipe_protein_data <- function(file, row_id = c("protein_name", "gene
     SourceGenes = source_field_values(raw, gene_col, keep),
     stringsAsFactors = FALSE
   )
-  quantity <- qmat[keep, , drop = FALSE]
-  ident <- ident_mat[keep, , drop = FALSE]
-  analysis_ids <- make.unique(meta$RowID)
-  meta$AnalysisID <- analysis_ids
-  rownames(quantity) <- analysis_ids
-  rownames(ident) <- analysis_ids
-  quantity <- as.matrix(quantity)
-  ident <- as.matrix(ident)
-  storage.mode(quantity) <- "numeric"
-  storage.mode(ident) <- "numeric"
-  counts <- make_sample_count_table(quantity, ident)
+  pair <- dda_paired_values(raw, as.integer(meta$SourceRowID), qcols, scols, "fragpipe")
+  meta$AnalysisID <- make.unique(meta$RowID)
+  quantity <- pair$quantity
+  ident <- pair$ident
+  rownames(quantity) <- rownames(ident) <- meta$AnalysisID
+  counts <- make_sample_count_table(quantity, ident, identified_available = identical(pair$info$mode, "full"))
   list(
     raw = raw,
     meta = meta,
     quantity = quantity,
     qualitative = ident,
     ibaq = NULL,
+    dda_evidence = pair$info,
     counts = counts,
     software = "fragpipe",
     input_family = "dda",
@@ -703,12 +740,11 @@ peaks_schema <- function(raw) {
   lfq_q <- peaks_lfq_quantity_columns(raw)
   lfq_markers <- c("Sample Profile (Ratio)", "Group Profile (Ratio)", "Significance")
   has_lfq_marker <- any(lfq_markers %in% cols) || any(grepl("^Group\\s+[0-9]+\\s+Area$", cols, ignore.case = TRUE))
-  is_db <- length(db_q) > 0 && length(coverage) > 0
+  is_db <- length(db_q) > 0
   is_lfq <- length(lfq_q) > 0 && has_lfq_marker
-  if (is_db) {
-    mixed_note <- if (is_lfq) " LFQ-style fields are also present; DB schema takes precedence." else ""
-    return(list(id = "db", label = "PEAKS DB protein result", mixed_db_lfq = is_lfq, evidence = paste0("PEAKS DB protein result: ", length(db_q), " Area <sample> columns and ", length(coverage), " sample-specific Coverage(%) columns.", mixed_note)))
-  }
+  if (is_db && is_lfq) return(list(id = "ambiguous", evidence = "Conflicting PEAKS DB and LFQ sample columns. Supply a single export type."))
+  if (is_db) return(list(id = "db", label = "PEAKS DB protein result", mixed_db_lfq = FALSE,
+    evidence = paste0("PEAKS DB protein result: ", length(db_q), " Area <sample> columns and ", length(coverage), " sample-specific Coverage(%) columns.")))
   if (is_lfq) return(list(id = "lfq", label = "PEAKS LFQ protein result", evidence = paste0("PEAKS LFQ protein result: ", length(lfq_q), " <sample> Area columns; LFQ profile/group fields detected.")))
   NULL
 }
@@ -756,22 +792,6 @@ extract_peaks_protein_data <- function(file, row_id = c("protein_name", "gene_na
   protein_values[is.na(protein_values) | protein_values == ""] <- row_values[is.na(protein_values) | protein_values == ""]
   gene_values <- if (!is.na(gene_col)) take_first(raw[[gene_col]]) else rep(NA_character_, length(row_values))
 
-  qmat <- as.data.frame(lapply(raw[, qcols, drop = FALSE], take_numeric), check.names = FALSE)
-  qmat[qmat == 0] <- NA_real_
-  colnames(qmat) <- clean_dda_sample_name(qcols, "peaks")
-
-  if (identical(schema$id, "db")) {
-    coverage_mat <- as.data.frame(lapply(raw[, coverage_cols, drop = FALSE], take_numeric), check.names = FALSE)
-    coverage_mat[coverage_mat == 0] <- NA_real_
-    colnames(coverage_mat) <- clean_dda_sample_name(sub("^Coverage\\(%\\)\\s+", "Area ", coverage_cols), "peaks")
-    common_samples <- intersect(colnames(qmat), colnames(coverage_mat))
-    if (length(common_samples) == 0) stop("PEAKS DB Area sample columns and sample-specific Coverage(%) columns could not be matched by sample name.")
-    qmat <- qmat[, common_samples, drop = FALSE]
-    coverage_mat <- coverage_mat[, common_samples, drop = FALSE]
-  } else {
-    coverage_mat <- matrix(NA_real_, nrow = nrow(qmat), ncol = ncol(qmat), dimnames = dimnames(qmat))
-  }
-
   keep <- !is.na(row_values) & row_values != ""
   if (!any(keep)) stop("No non-empty feature identifiers were found in the selected PEAKS identifier column: ", selected_id_col)
   meta <- data.frame(
@@ -790,17 +810,17 @@ extract_peaks_protein_data <- function(file, row_id = c("protein_name", "gene_na
     SourceGenes = source_field_values(raw, gene_col, keep),
     stringsAsFactors = FALSE
   )
-  quantity <- qmat[keep, , drop = FALSE]
-  ident <- coverage_mat[keep, , drop = FALSE]
-  analysis_ids <- make.unique(meta$RowID)
-  meta$AnalysisID <- analysis_ids
-  rownames(quantity) <- analysis_ids
-  rownames(ident) <- analysis_ids
-  quantity <- as.matrix(quantity)
-  ident <- as.matrix(ident)
-  storage.mode(quantity) <- "numeric"
-  storage.mode(ident) <- "numeric"
-  counts <- make_sample_count_table(quantity, ident, identified_available = identical(schema$id, "db"))
+  if (schema$id == "lfq") {
+    quantity <- as.matrix(as.data.frame(lapply(raw[keep, qcols, drop = FALSE], take_numeric), check.names = FALSE))
+    quantity[quantity == 0] <- NA_real_
+    colnames(quantity) <- clean_dda_sample_name(qcols, "peaks")
+    pair <- list(quantity = quantity, ident = matrix(NA_real_, nrow(quantity), ncol(quantity), dimnames = dimnames(quantity)))
+  } else pair <- dda_paired_values(raw_all, as.integer(meta$SourceRowID), qcols, coverage_cols, "peaks")
+  meta$AnalysisID <- make.unique(meta$RowID)
+  quantity <- pair$quantity
+  ident <- pair$ident
+  rownames(quantity) <- rownames(ident) <- meta$AnalysisID
+  counts <- make_sample_count_table(quantity, ident, identified_available = identical(pair$info$mode, "full"))
   list(
     raw = raw,
     raw_all = raw_all,
@@ -808,6 +828,7 @@ extract_peaks_protein_data <- function(file, row_id = c("protein_name", "gene_na
     quantity = quantity,
     qualitative = ident,
     ibaq = NULL,
+    dda_evidence = pair$info,
     counts = counts,
     software = "peaks",
     peaks_subtype = schema$id,
@@ -905,6 +926,8 @@ load_input_dataset <- function(file, input_family = c("dia", "dda", "standard_ma
   if (identical(selected_format, "auto")) {
     detected <- detect_input_format(file, input_family)
     if (is.na(detected$id)) stop(detected$evidence)
+    if (input_family == "dda" && isTRUE(detected$ambiguous))
+      stop("Multiple DDA formats detected. Select the correct format explicitly.")
     selected_format <- detected$id
   } else {
     detected <- detect_input_format(file, input_family)

@@ -20,7 +20,7 @@ $workRoot = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSP
 $artifactRoot = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ArtifactDirectory)
 if ($workRoot.StartsWith($repoRoot + '\', [StringComparison]::OrdinalIgnoreCase) -or
     $artifactRoot.StartsWith($repoRoot + '\', [StringComparison]::OrdinalIgnoreCase)) { throw 'Build products must be outside the repository.' }
-if (Test-Path -LiteralPath (Join-Path $artifactRoot 'ProteoPostZ_v2.3.0_windows_x64_setup.exe')) { throw 'ArtifactDirectory already contains a V2.3.0 installer.' }
+if (Test-Path -LiteralPath (Join-Path $artifactRoot 'ProteoPostZ_v2.3.1_windows_x64_setup.exe')) { throw 'ArtifactDirectory already contains a V2.3.1 installer.' }
 if (Test-Path -LiteralPath $workRoot) { throw 'WorkDirectory must be new; existing files will not be deleted or reused.' }
 $compilerVersion = (& $InnoCompiler --version | Out-String).Trim()
 if ($compilerVersion -notmatch '7\.1\.1') { throw 'This build recipe requires Inno Setup 7.1.1.' }
@@ -47,8 +47,8 @@ if ($SanitizeScriptsDirectory) {
 }
 & $InnoCompiler '/Q' "/DStageDir=$stage" "/DArtifactDir=$artifactRoot" (Join-Path $PSScriptRoot 'ProteoPostZ.iss')
 if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }
-$installer = Join-Path $artifactRoot 'ProteoPostZ_v2.3.0_windows_x64_setup.exe'
+$installer = Join-Path $artifactRoot 'ProteoPostZ_v2.3.1_windows_x64_setup.exe'
 $stagingInventory = Get-Content -LiteralPath (Join-Path $workRoot 'staging-files.json') -Raw | ConvertFrom-Json
 $runtimeFileCount = ($stagingInventory.PSObject.Properties.Name | Where-Object { $_ -like 'portable/*' } | Measure-Object).Count
 $stagedFileCount = ($stagingInventory.PSObject.Properties | Measure-Object).Count
-[pscustomobject]@{file=[IO.Path]::GetFileName($installer);bytes=(Get-Item $installer).Length;sha256=(Get-FileHash $installer -Algorithm SHA256).Hash;version='2.3.0';portable_runtime_files=$runtimeFileCount;staged_payload_files=$stagedFileCount;portable_excluded_files=@('portable/R-4.5.1/unins000.exe','portable/R-4.5.1/unins000.dat');ora_bundles_included=[bool]$OraBundlesDirectory;sanitized=[bool]$SanitizeScriptsDirectory;sdk=(& dotnet --version);inno=$compilerVersion;webview2_runtime_bundled=$false} | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $artifactRoot 'RELEASE_ARTIFACT_MANIFEST.json') -Encoding utf8
+[pscustomobject]@{file=[IO.Path]::GetFileName($installer);bytes=(Get-Item $installer).Length;sha256=(Get-FileHash $installer -Algorithm SHA256).Hash;version='2.3.1';portable_runtime_files=$runtimeFileCount;staged_payload_files=$stagedFileCount;portable_excluded_files=@('portable/R-4.5.1/unins000.exe','portable/R-4.5.1/unins000.dat');ora_bundles_included=[bool]$OraBundlesDirectory;sanitized=[bool]$SanitizeScriptsDirectory;sdk=(& dotnet --version);inno=$compilerVersion;webview2_runtime_bundled=$false} | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $artifactRoot 'RELEASE_ARTIFACT_MANIFEST.json') -Encoding utf8

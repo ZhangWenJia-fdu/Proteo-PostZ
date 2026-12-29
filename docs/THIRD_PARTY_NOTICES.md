@@ -8,12 +8,12 @@ holds the rights.
 See the [original component licenses](SOFTWARE_LICENSE.md),
 [source availability](SOURCE_AVAILABILITY.md).
 
-## V2.3.0 Fuzzy C-means runtime
+## V2.3.1 Fuzzy C-means runtime
 
 The FCM feature calls `e1071::cmeans()` from e1071 1.7-17 under its GPL-3
 license option. e1071 imports proxy. The Windows package includes CRAN's Windows
 R 4.5 binary of proxy 0.4-29 under its GPL-3 option. Both packages declare
-`GPL-2 | GPL-3`. See the [dependency guide](../DEPENDENCIES_v2.3.0.md) and
+`GPL-2 | GPL-3`. See the [dependency guide](../DEPENDENCIES_v2.3.1.md) and
 [source records](SOURCE_AVAILABILITY.md#third-party-source-and-build-materials).
 
 ## Included license materials
@@ -53,7 +53,7 @@ R 4.5 binary of proxy 0.4-29 under its GPL-3 option. Both packages declare
   table build dates were 2026-06-26 for reviewed human (9606) and mouse (10090)
   and 2026-06-28 for C. elegans (6239, including unreviewed entries). The upstream
   UniProtKB release identifiers could not be recovered. See the
-  [annotation generator](https://github.com/ZhangWenJia-fdu/Proteo-PostZ/blob/v2.3.0/tools/fetch_reviewed_uniprot_annotations.R) in the V2.3.0 source tree.
+  [annotation generator](https://github.com/ZhangWenJia-fdu/Proteo-PostZ/blob/v2.3.1/tools/fetch_uniprot_annotations_v2.3.1.R) in the V2.3.1 source tree. V2.3.1 separates Other and Unknown using the retained annotation text without refreshing the underlying snapshots.
   [UniProt data terms](https://www.uniprot.org/help/license) ·
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 - Bundled offline ORA resource packs (`resources/ora/`, 12 `.zip` bundles, ~15.39 MiB,

@@ -329,6 +329,15 @@
       note.textContent = rows.length + ' samples · draft only. Paste in matrix order.';
     };
   }
+  Shiny.addCustomMessageHandler('ddaIdentification', msg => {
+    ['run_venn', 'run_upset', 'run_phys'].forEach(id => {
+      const button = document.getElementById(id);
+      if (button) {
+        button.disabled = msg.disabled;
+        button.title = msg.disabled ? 'Identification data unavailable in quantification-only mode.' : '';
+      }
+    });
+  });
   Shiny.addCustomMessageHandler('tcMetadata', msg => {
     const root = document.getElementById(msg.id);
     if (!editors.has(root)) editors.set(root, editor(root));

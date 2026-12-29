@@ -13,9 +13,9 @@ test_legacy_import_reference <- function(ctx) {
     out
   }
   expected_ident <- function(kind) {
-    if (kind %in% c("spectronaut", "fragpipe", "peaks_db")) {
+    if (kind %in% c("spectronaut", "fragpipe", "peaks_db", "maxquant")) {
       if (kind == "spectronaut") return(ifelse(is.na(f$qualitative), NA_real_, 1))
-      if (kind == "fragpipe") return(ifelse(is.na(f$qualitative), NA_real_, 1))
+      if (kind %in% c("fragpipe", "maxquant")) return(ifelse(is.na(f$qualitative), NA_real_, 1))
       return(ifelse(is.na(f$qualitative), NA_real_, 10))
     }
     expected_matrix(kind)
@@ -29,7 +29,7 @@ test_legacy_import_reference <- function(ctx) {
     expect_equal(dat$meta$AnalysisID, rownames(expected), paste(kind, "golden AnalysisID changed"))
     expect_equal(dat$counts$Quantified_Protein_Count, colSums(!is.na(expected)), paste(kind, "golden quantitative counts changed"))
     if (kind == "spectronaut") expect_equal(dat$qualitative, expected_ident(kind), paste(kind, "golden qualitative values changed"))
-    if (kind %in% c("fragpipe", "peaks_db")) expect_equal(dat$qualitative, expected_ident(kind), paste(kind, "golden identification values changed"))
+    if (kind %in% c("fragpipe", "peaks_db", "maxquant")) expect_equal(dat$qualitative, expected_ident(kind), paste(kind, "golden identification values changed"))
   }
 
   diann_path <- file.path(ctx$fixtures, "t1_golden_diann.d.tsv")

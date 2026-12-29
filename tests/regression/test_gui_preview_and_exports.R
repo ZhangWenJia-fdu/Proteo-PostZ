@@ -44,7 +44,7 @@ test_gui_preview_and_exports <- function(ctx) {
     expect_true(!is.na(triple), "Triple intersection bar is missing")
     expect_equal(plotted$values[[triple]], 8L, "Triple intersection count label differs from bar count")
   })
-  ann <- data.frame(Accession = ids[1:10], GRAVY = seq(-1, 1, length.out = 10), TM_helices = 0:9, MW = 50:59, pI = 6:15, Length = 100:109, Subcellular_class = rep(c("Cytosol", "Membrane"), 5))
+  ann <- data.frame(Accession = ids[1:10], GRAVY = seq(-1, 1, length.out = 10), TM_helices = 0:9, MW = 50:59, pI = 5:14, Length = 100:109, Subcellular_class = rep(c("Cytosol", "Membrane"), 5))
   af <- file.path(ctx$fixtures, "annotation_preview.csv"); data.table::fwrite(ann, af)
   record_test("annotation_three_group_preservation", {
     d <- file.path(ctx$outputs, "annotation_preview"); dir.create(d, recursive = TRUE)

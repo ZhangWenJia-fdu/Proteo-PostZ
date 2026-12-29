@@ -65,7 +65,7 @@ def main():
         raise RuntimeError(f'Frozen runtime differs: {len(differences)} files; do not upgrade or repair automatically')
     archive_hash = sha(args.proxy_archive)
     if archive_hash != '7c6d8015d71e2bc2c4c3797d5f141e7ebb75376e469a5cf4f4db77fb77667b51':
-        raise RuntimeError('V2.3.0 requires the verified CRAN proxy 0.4-29 Windows R 4.5 binary archive')
+        raise RuntimeError('V2.3.1 requires the verified CRAN proxy 0.4-29 Windows R 4.5 binary archive')
     if args.stage.exists():
         raise RuntimeError('Stage must not already exist')
     documents = (
@@ -73,14 +73,14 @@ def main():
         'check_dependencies.R',
         'check_dependencies_fast.R',
         'README.md',
-        'RELEASE_NOTES_v2.3.0.md',
-        'DEPENDENCIES_v2.3.0.md',
+        'RELEASE_NOTES_v2.3.1.md',
+        'DEPENDENCIES_v2.3.1.md',
         'LICENSE.md',
-        'docs/README_ProteoPostZ_v2.3.0_中文说明.txt',
-        'docs/README_ProteoPostZ_v2.3.0_English.txt',
-        'README_Time-course_parameters_v2.3.0_Bilingual.txt',
-        'README_Protein_Explorer_parameters_v2.3.0_Bilingual.txt',
-        'README_ML_parameters_v2.3.0_Bilingual.txt',
+        'docs/README_ProteoPostZ_v2.3.1_中文说明.txt',
+        'docs/README_ProteoPostZ_v2.3.1_English.txt',
+        'README_Time-course_parameters_v2.3.1_Bilingual.txt',
+        'README_Protein_Explorer_parameters_v2.3.1_Bilingual.txt',
+        'README_ML_parameters_v2.3.1_Bilingual.txt',
         'docs/INSTALL_UNINSTALL.md',
         'docs/SETUP_INFORMATION.txt',
         'docs/SOFTWARE_LICENSE.md',

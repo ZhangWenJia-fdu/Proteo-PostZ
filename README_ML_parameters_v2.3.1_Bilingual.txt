@@ -1,12 +1,12 @@
-ProteoPostZ V2.3.0  |  Machine-learning parameters and workflow
+ProteoPostZ V2.3.1  |  Machine-learning parameters and workflow
 机器学习参数与操作指南
 
 English
-=======
+-------
 
 Quick start with synthetic data
 
-Extract ProteoPostZ_v2.3.0_examples.zip and open 01_Two_group_analysis. Use one input per run. Both files contain the same synthetic abundances for 200 human UniProt accessions. The IDs are real, but the values and group effects are simulated. Never combine the two files as additional samples.
+Extract ProteoPostZ_v2.3.1_examples.zip and open 01_Two_group_analysis. Use one input per run. Both files contain the same synthetic abundances for 200 human UniProt accessions. The IDs are real, but the values and group effects are simulated. Never combine the two files as additional samples.
 
 On Input, choose a new empty output folder. For Protein_abundance.csv, select Standard quantitative matrix, choose 0 represents missing or unquantified and check First column contains UniProt accessions. For Spectronaut_PG.tsv, select DIA result → Spectronaut → Accessions. Click Load data. Leave sample names unchanged. If you switch formats, reload the file and repeat the setup.
 
@@ -73,7 +73,7 @@ For UMAP, Minimum valid fraction defaults to 0.50 (0–1), n_neighbors to 10 (�
 
 使用合成数据快速上手
 
-解压 ProteoPostZ_v2.3.0_examples.zip，打开 01_Two_group_analysis。每次只加载一种格式。两份文件包含相同的 200 个人类 UniProt 登录号和模拟丰度。标识符真实，丰度和分组效应均为模拟值。不要把两种格式合并为额外样本。
+解压 ProteoPostZ_v2.3.1_examples.zip，打开 01_Two_group_analysis。每次只加载一种格式。两份文件包含相同的 200 个人类 UniProt 登录号和模拟丰度。标识符真实，丰度和分组效应均为模拟值。不要把两种格式合并为额外样本。
 
 在 Input 选择新的空输出目录。使用 Protein_abundance.csv 时选 Standard quantitative matrix、0 represents missing or unquantified，并勾选 First column contains UniProt accessions。使用 Spectronaut_PG.tsv 时选 DIA result → Spectronaut → Accessions。点击 Load data，保留原样本名。切换格式后重新加载并设置。
 

@@ -1,4 +1,4 @@
-# ProteoPostZ V2.3.0 dependencies
+# ProteoPostZ V2.3.1 dependencies
 
 ## Running the Windows application
 
@@ -18,7 +18,7 @@ Use the bundled library as a unit. Changing packages can affect statistical resu
 ## Analysis components
 
 - **Time-course** uses limma for independent-sample inference and `e1071::cmeans()` for fuzzy C-means. The Windows environment uses e1071 1.7-17 and proxy 0.4-29. The analysis requires no separate clustering package installation.
-- **Differential Analysis 2.0** offers limma and proDA. Review the input-scale and missing-value requirements in the [user guide](docs/README_ProteoPostZ_v2.3.0_English.txt) before switching engines.
+- **Differential Analysis 2.0** offers limma and proDA. Review the input-scale and missing-value requirements in the [user guide](docs/README_ProteoPostZ_v2.3.1_English.txt) before switching engines.
 - **Machine learning** uses randomForest and glmnet. Save the version, seed, sample ordering, class labels and settings with model results.
 - **Offline annotations** include local UniProtKB-derived protein properties and Gene Ontology and Reactome bundles. An internet connection is needed for optional online downloads. A locally saved resource can be imported on an offline computer.
 

@@ -368,7 +368,7 @@ tc_write_export <- function(staging, ids, tables, figures, details, scope, width
   packages <- c("limma", "shiny", "DT", "ggplot2", "pdftools", "digest", "jsonlite")
   ver_str <- if (exists("proteopostz_version_info", mode = "function")) {
     proteopostz_version_info()$manifest_version
-  } else "2.3.0"
+  } else "2.3.1"
   scope_label <- switch(as.character(scope),
     full = "Full analysis export (all available tables and figures)",
     summary = "Summary tables and figures only (not a full protein-level export)",

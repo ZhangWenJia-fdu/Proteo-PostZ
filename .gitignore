@@ -66,3 +66,5 @@ analysis_summary.html
 !app/annotations/*.csv
 !docs/R_PACKAGE_LICENSE_INVENTORY.tsv
 !release-manifests/portable-r-4.5.1-v2.2.0-sha256.csv
+!docs/annotation_template.csv
+!docs/annotation_template.tsv

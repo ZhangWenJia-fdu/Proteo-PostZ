@@ -35,7 +35,7 @@ internal sealed class MainForm : Form
         _telemetry = telemetry;
         _forceFullDependencyCheck = forceFullDependencyCheck;
         _host = new ShinyHost(telemetry);
-        Text = "ProteoPostZ V2.3.0";
+        Text = "ProteoPostZ V2.3.1";
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         StartPosition = FormStartPosition.CenterScreen;
         MinimumSize = new Size(900, 600);

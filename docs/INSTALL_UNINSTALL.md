@@ -1,4 +1,4 @@
-# Install, update or remove ProteoPostZ V2.3.0
+# Install, update or remove ProteoPostZ V2.3.1
 
 ## Before installation
 
@@ -8,16 +8,16 @@ If the runtime is missing or out of date, install [Microsoft WebView2 Evergreen 
 
 ## Verify and install
 
-1. On the [V2.3.0 release page](https://github.com/ZhangWenJia-fdu/Proteo-PostZ/releases/tag/v2.3.0), download the Windows release ZIP. Only the ZIP is required for installation. For the recommended checksum verification (steps 2–3), also download `SHA256SUMS.txt` to the same directory.
+1. On the [V2.3.1 release page](https://github.com/ZhangWenJia-fdu/Proteo-PostZ/releases/tag/v2.3.1), download the Windows release ZIP. Only the ZIP is required for installation. For the recommended checksum verification (steps 2–3), also download `SHA256SUMS.txt` to the same directory.
 2. In PowerShell, open the download directory and run the following command.
 
    ```powershell
-   Get-FileHash -LiteralPath '.\ProteoPostZ_v2.3.0_windows_x64_release.zip' -Algorithm SHA256
+   Get-FileHash -LiteralPath '.\ProteoPostZ_v2.3.1_windows_x64_release.zip' -Algorithm SHA256
    ```
 
 3. Compare all 64 hexadecimal characters with the line for this ZIP in `SHA256SUMS.txt`. A different hash means the file does not match. Stop and obtain a fresh copy from the release page. The installer is unsigned. Keep Windows security enabled.
-4. Extract the complete ZIP, close any running ProteoPostZ session and run `ProteoPostZ_v2.3.0_windows_x64_setup.exe` as administrator to install the desktop application. Follow the prompts. Use the Start menu shortcut to launch as a normal user.
-5. On **Input**, select a file and browse to an empty writable output directory. The default is `ProteoPostZ\outputs` under Windows Documents. Verify the loaded samples before analysis. See the [English guide](README_ProteoPostZ_v2.3.0_English.txt) or [中文说明](README_ProteoPostZ_v2.3.0_中文说明.txt).
+4. Extract the complete ZIP, close any running ProteoPostZ session and run `ProteoPostZ_v2.3.1_windows_x64_setup.exe` as administrator to install the desktop application. Follow the prompts. Use the Start menu shortcut to launch as a normal user.
+5. On **Input**, select a file and browse to an empty writable output directory. The default is `ProteoPostZ\outputs` under Windows Documents. Verify the loaded samples before analysis. See the [English guide](README_ProteoPostZ_v2.3.1_English.txt) or [中文说明](README_ProteoPostZ_v2.3.1_中文说明.txt).
 
 ## Update and recovery
 

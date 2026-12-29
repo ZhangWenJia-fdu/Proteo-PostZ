@@ -1,4 +1,4 @@
-ProteoPostZ V2.3.0 for Windows x64
+ProteoPostZ V2.3.1 for Windows x64
 
 Close ProteoPostZ before installing or updating. Save your results and study metadata outside the application folder.
 

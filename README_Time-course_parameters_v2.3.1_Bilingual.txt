@@ -1,12 +1,12 @@
-ProteoPostZ V2.3.0  |  Time-course parameters and workflow
+ProteoPostZ V2.3.1  |  Time-course parameters and workflow
 时序分析参数与操作指南
 
 English
-=======
+-------
 
 Quick start with synthetic data
 
-Extract ProteoPostZ_v2.3.0_examples.zip and open 02_Time_course. Use one input per run. Both files contain the same synthetic abundances for 200 human UniProt accessions. The IDs are real, but the values and group effects are simulated. Never combine the two files as additional samples.
+Extract ProteoPostZ_v2.3.1_examples.zip and open 02_Time_course. Use one input per run. Both files contain the same synthetic abundances for 200 human UniProt accessions. The IDs are real, but the values and group effects are simulated. Never combine the two files as additional samples.
 
 On Input, choose a new empty output folder. For Protein_abundance.csv, select Standard quantitative matrix, choose 0 represents missing or unquantified and check First column contains UniProt accessions. For Spectronaut_PG.tsv, select DIA result → Spectronaut → Accessions. Click Load data. Leave sample names unchanged. If you switch formats, reload the file and repeat the setup.
 
@@ -22,7 +22,7 @@ After each analysis finishes, use Full results → Export current tab before pro
 
 Use Time-course when sampling times or stage order are known. A typical question is whether the treatment response changes over time. For one condition, test whether mean abundance changes at any visit. For multiple conditions, test whether changes from baseline differ. Use Slingshot separately to explore inferred pseudotime.
 
-Independent is the default. Independent assumes that biological units (such as patients or experimental animals) are independent of one another and each contributes one sample across the entire study. Repeated measures means sampling the same individual at multiple times. Keep the same Subject ID across visits. V2.3.0 supports inference only for Independent and allows design checks and export only for Repeated measures. Do not treat visits as independent samples. In some simulations, the longitudinal model we tested did not reliably control the false discovery rate, particularly with individual differences in response, temporal autocorrelation or unequal variances. We may evaluate linear mixed-effects models in a future version. Choose Repeated measures (Preflight only) to check visits and export Study Design tables. Longitudinal inference and its downstream analyses are disabled. Never remove Subject to force an independent analysis.
+Independent is the default. Independent assumes that biological units (such as patients or experimental animals) are independent of one another and each contributes one sample across the entire study. Repeated measures means sampling the same individual at multiple times. Keep the same Subject ID across visits. V2.3.1 supports inference only for Independent and allows design checks and export only for Repeated measures. Do not treat visits as independent samples. In some simulations, the longitudinal model we tested did not reliably control the false discovery rate, particularly with individual differences in response, temporal autocorrelation or unequal variances. We may evaluate linear mixed-effects models in a future version. Choose Repeated measures (Preflight only) to check visits and export Study Design tables. Longitudinal inference and its downstream analyses are disabled. Never remove Subject to force an independent analysis.
 
 2. Input → Time-course → Study Design
 
@@ -113,7 +113,7 @@ If a tab has no current result, check Apply metadata and rerun the required upst
 
 使用合成数据快速上手
 
-解压 ProteoPostZ_v2.3.0_examples.zip，打开 02_Time_course。每次只加载一种格式。两份文件包含相同的 200 个人类 UniProt 登录号和模拟丰度。标识符真实，丰度和分组效应均为模拟值。不要把两种格式合并为额外样本。
+解压 ProteoPostZ_v2.3.1_examples.zip，打开 02_Time_course。每次只加载一种格式。两份文件包含相同的 200 个人类 UniProt 登录号和模拟丰度。标识符真实，丰度和分组效应均为模拟值。不要把两种格式合并为额外样本。
 
 在 Input 选择新的空输出目录。使用 Protein_abundance.csv 时选 Standard quantitative matrix、0 represents missing or unquantified，并勾选 First column contains UniProt accessions。使用 Spectronaut_PG.tsv 时选 DIA result → Spectronaut → Accessions。点击 Load data，保留原样本名。切换格式后重新加载并设置。
 
@@ -129,7 +129,7 @@ If a tab has no current result, check Apply metadata and rerun the required upst
 
 采样时间或阶段顺序已知时使用 Time-course。例如，处理效应是否随时间改变？单条件分析可检验各时间点的均值是否存在差异。多条件分析可检验相对基线的变化在条件间是否不同。若需探索由数据推断的拟时序，请另用 Slingshot。
 
-默认为 Independent。Independent（独立样本）要求各生物学单位（如患者或实验动物）相互独立，每个单位在整个研究中只贡献一个样本。Repeated measures（重复测量）指在多个时间点对同一个体采样，各次采样须使用同一 Subject 编号。V2.3.0 仅对独立样本提供时序推断，重复测量仅支持设计预检及结果导出。请勿将多次访视视为独立样本。在部分模拟中，受测纵向模型未能可靠控制错误发现率（FDR），尤其是在个体响应存在差异、时间序列存在自相关或方差不齐时。后续版本可能评估线性混合效应模型。选择 Repeated measures (Preflight only) 核查访次并导出 Study Design 表。当前版本不提供纵向推断及其下游分析。不要删除 Subject 来强行运行独立样本分析。
+默认为 Independent。Independent（独立样本）要求各生物学单位（如患者或实验动物）相互独立，每个单位在整个研究中只贡献一个样本。Repeated measures（重复测量）指在多个时间点对同一个体采样，各次采样须使用同一 Subject 编号。V2.3.1 仅对独立样本提供时序推断，重复测量仅支持设计预检及结果导出。请勿将多次访视视为独立样本。在部分模拟中，受测纵向模型未能可靠控制错误发现率（FDR），尤其是在个体响应存在差异、时间序列存在自相关或方差不齐时。后续版本可能评估线性混合效应模型。选择 Repeated measures (Preflight only) 核查访次并导出 Study Design 表。当前版本不提供纵向推断及其下游分析。不要删除 Subject 来强行运行独立样本分析。
 
 2. 导入数据并填写 Study Design
 

@@ -2,10 +2,10 @@
 # Optional packages are recorded as not installed rather than failing analysis.
 proteopostz_version_info <- function() {
   list(
-    display_version = "V2.3.0",
-    app_title = "ProteoPostZ V2.3.0",
-    manifest_version = "2.3.0",
-    stage_status = "v2.3.0 (independent-sample time-course supported; repeated-measures longitudinal inference disabled/deferred)"
+    display_version = "V2.3.1",
+    app_title = "ProteoPostZ V2.3.1",
+    manifest_version = "2.3.1",
+    stage_status = "v2.3.1 (independent-sample time-course supported; repeated-measures longitudinal inference disabled/deferred)"
   )
 }
 
